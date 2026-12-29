@@ -97,6 +97,9 @@
 
   // Runtime state that changes while the page is open.
   let state = loadState();
+  let glassIsClean = false;
+  let reduceMotionQuery = null;
+  let rainSyncHandle = null;
   let tickHandle = null;
   let audioContext = null;
   let wakeLock = null;
@@ -164,7 +167,12 @@
     webNotifyButton: document.getElementById("webNotifyButton"),
     webClearStatsButton: document.getElementById("webClearStatsButton"),
     webTodayMetric: document.getElementById("webTodayMetric"),
-    webMinutesMetric: document.getElementById("webMinutesMetric")
+    webMinutesMetric: document.getElementById("webMinutesMetric"),
+    rainLayer: document.getElementById("rainLayer"),
+    rainShadows: document.getElementById("rainShadows"),
+    rainHighlights: document.getElementById("rainHighlights"),
+    cleanGlassButton: document.getElementById("cleanGlassButton"),
+    cleanGlassLabel: document.getElementById("cleanGlassLabel")
   };
 
   initialise();
@@ -172,6 +180,7 @@
   // Runs once after the deferred script loads and prepares the first render.
   function initialise() {
     applyRuntime();
+    reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     rollTodayIfNeeded();
     restoreRunningTimer();
     applyBackground();
@@ -337,6 +346,9 @@
     if (elements.webBlurSlider) {
       elements.webBlurSlider.addEventListener("input", updateGlassBlur);
     }
+    if (elements.cleanGlassButton) {
+      elements.cleanGlassButton.addEventListener("click", toggleCleanGlass);
+    }
     if (elements.webSettingsButton) {
       elements.webSettingsButton.addEventListener("click", openWebSettings);
     }
@@ -349,6 +361,14 @@
           closeWebSettings();
         }
       });
+    }
+
+    if (reduceMotionQuery) {
+      if (typeof reduceMotionQuery.addEventListener === "function") {
+        reduceMotionQuery.addEventListener("change", handleMotionPreferenceChange);
+      } else if (typeof reduceMotionQuery.addListener === "function") {
+        reduceMotionQuery.addListener(handleMotionPreferenceChange);
+      }
     }
 
     document.addEventListener("visibilitychange", () => {
@@ -1678,9 +1698,8 @@
 
     const noneOption = document.createElement("button");
     noneOption.type = "button";
-    noneOption.className = "web-appearance-option";
-    noneOption.style.background = "var(--surface-soft)";
-    noneOption.setAttribute("aria-label", "No background");
+    noneOption.className = "web-appearance-option web-appearance-option--builtin";
+    noneOption.setAttribute("aria-label", "Plain glass, no background image");
     if (currentBg === "none") {
       noneOption.classList.add("is-active");
     }
@@ -1811,9 +1830,10 @@
   }
 
   function applyBackground() {
-    if (document.documentElement.dataset.runtime !== "web") return;
-    const bg = state.settings.backgroundImage;
-    if (bg && bg !== "none") {
+    const isWeb = document.documentElement.dataset.runtime === "web";
+    const bg = isWeb ? state.settings.backgroundImage : "none";
+    const hasView = Boolean(bg && bg !== "none");
+    if (hasView) {
       document.documentElement.style.setProperty("--web-bg-image", `url(${bg})`);
     } else {
       document.documentElement.style.setProperty("--web-bg-image", "none");
@@ -1822,25 +1842,111 @@
   }
 
   function applyGlass() {
-    if (document.documentElement.dataset.runtime !== "web") return;
-    const opacity = boundedInteger(state.settings.glassOpacity, 0, 100, 72);
-    const blur = boundedInteger(state.settings.glassBlur, 0, 30, 14);
-    const surfaceAlpha = Math.min(0.85, Math.max(0.1, opacity / 100 - 0.1));
-    document.documentElement.style.setProperty("--web-glass-opacity", (opacity / 100).toFixed(2));
-    document.documentElement.style.setProperty("--web-glass-blur", `${blur}px`);
-    document.documentElement.style.setProperty("--web-surface-alpha", surfaceAlpha.toFixed(2));
-    if (elements.webOpacitySlider) {
-      elements.webOpacitySlider.value = opacity;
-      if (elements.webOpacityValue) elements.webOpacityValue.textContent = `${opacity}%`;
+    const isWeb = document.documentElement.dataset.runtime === "web";
+    let opacity = 86;
+    let blur = 18;
+    if (isWeb) {
+      opacity = boundedInteger(state.settings.glassOpacity, 0, 100, 72);
+      blur = boundedInteger(state.settings.glassBlur, 0, 30, 14);
+      if (elements.webOpacitySlider) {
+        elements.webOpacitySlider.value = opacity;
+        if (elements.webOpacityValue) elements.webOpacityValue.textContent = `${opacity}%`;
+      }
+      if (elements.webBlurSlider) {
+        elements.webBlurSlider.value = blur;
+        if (elements.webBlurValue) elements.webBlurValue.textContent = `${blur}px`;
+      }
     }
-    if (elements.webBlurSlider) {
-      elements.webBlurSlider.value = blur;
-      if (elements.webBlurValue) elements.webBlurValue.textContent = `${blur}px`;
+
+    const fogDensity = glassIsClean ? 0 : opacity / 100;
+    const rainVisible = fogDensity > 0.001;
+    // The footage stays bright and immersive; clean glass leaves only a hint of pane tint.
+    const surfaceAlpha = rainVisible ? 0.08 + fogDensity * 0.06 : 0.06;
+    document.documentElement.style.setProperty("--glass-blur", `${blur}px`);
+    document.documentElement.style.setProperty("--surface-alpha", surfaceAlpha.toFixed(2));
+    document.documentElement.style.setProperty("--mist-opacity", fogDensity.toFixed(2));
+    elements.body.classList.toggle("glass-is-clean", !rainVisible);
+    elements.body.classList.toggle("has-rain-layer", rainVisible);
+    applyRainVisibility(rainVisible);
+    syncCleanGlassButton();
+  }
+
+  function applyRainVisibility(rainVisible) {
+    if (elements.rainLayer) {
+      elements.rainLayer.classList.toggle("is-hidden", !rainVisible);
+    }
+    const videos = [elements.rainShadows, elements.rainHighlights].filter(Boolean);
+    if (videos.length === 0) return;
+    const allowMotion = !reduceMotionQuery || !reduceMotionQuery.matches;
+    if (rainVisible && allowMotion) {
+      videos.forEach((video) => {
+        const playRequest = video.play();
+        if (playRequest && typeof playRequest.catch === "function") {
+          playRequest.catch(() => {});
+        }
+      });
+      startRainSync();
+    } else {
+      videos.forEach((video) => video.pause());
+      stopRainSync();
+    }
+  }
+
+  // Both footage layers must show the same instant so highlights sit exactly on
+  // their refractions. Nudge the lagging layer whenever it drifts by a frame.
+  function startRainSync() {
+    if (rainSyncHandle !== null) return;
+    const step = () => {
+      rainSyncHandle = null;
+      if (!elements.rainLayer || elements.rainLayer.classList.contains("is-hidden")) return;
+      const shadows = elements.rainShadows;
+      const highlights = elements.rainHighlights;
+      if (!shadows || !highlights) return;
+      const drift = shadows.currentTime - highlights.currentTime;
+      if (Math.abs(drift) > 0.04) {
+        if (drift > 0) shadows.currentTime = highlights.currentTime;
+        else highlights.currentTime = shadows.currentTime;
+      }
+      rainSyncHandle = window.requestAnimationFrame(step);
+    };
+    rainSyncHandle = window.requestAnimationFrame(step);
+  }
+
+  function stopRainSync() {
+    if (rainSyncHandle === null) return;
+    window.cancelAnimationFrame(rainSyncHandle);
+    rainSyncHandle = null;
+  }
+
+  function handleMotionPreferenceChange() {
+    applyGlass();
+  }
+
+  function toggleCleanGlass() {
+    const nextClean = !glassIsClean;
+    // If fog was dragged to zero, restoring it from Clean brings back a usable default.
+    if (!nextClean && state.settings.glassOpacity <= 0 && document.documentElement.dataset.runtime === "web") {
+      state.settings.glassOpacity = 72;
+      saveState();
+    }
+    glassIsClean = nextClean;
+    applyGlass();
+  }
+
+  function syncCleanGlassButton() {
+    if (!elements.cleanGlassButton) return;
+    elements.cleanGlassButton.classList.toggle("is-active", glassIsClean);
+    elements.cleanGlassButton.setAttribute("aria-pressed", String(glassIsClean));
+    elements.cleanGlassButton.setAttribute("aria-label", glassIsClean ? "Show rain on the glass" : "Clean glass");
+    elements.cleanGlassButton.title = glassIsClean ? "Bring the rain back" : "Clear the glass";
+    if (elements.cleanGlassLabel) {
+      elements.cleanGlassLabel.textContent = glassIsClean ? "Rain" : "Clean";
     }
   }
 
   function updateGlassOpacity() {
     state.settings.glassOpacity = boundedInteger(elements.webOpacitySlider.value, 0, 100, 72);
+    glassIsClean = false;
     applyGlass();
     saveState();
   }

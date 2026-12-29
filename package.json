@@ -7,7 +7,7 @@
     "check": "npm run web:check && npm run desktop:check",
     "web:check": "node --check web/app.js",
     "desktop:check": "cargo check --manifest-path src-tauri/Cargo.toml",
-    "web:serve": "python3 -m http.server 5173 --directory web",
+    "web:serve": "node scripts/serve-web.mjs",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build --target universal-apple-darwin",
     "desktop:build:silicon": "tauri build --target aarch64-apple-darwin",

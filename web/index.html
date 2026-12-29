@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#08090c">
+    <meta name="theme-color" content="#0b1a21">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Undistracted Timer">
@@ -21,16 +21,34 @@
         var params = new URLSearchParams(window.location.search);
         var isTauri = params.get("runtime") === "tauri" || Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
 
-        if (isTauri) {
-          document.documentElement.dataset.runtime = "tauri";
-        }
+        document.documentElement.dataset.runtime = isTauri ? "tauri" : "web";
       })();
     </script>
 
     <!-- Main stylesheet -->
-    <link rel="stylesheet" href="styles.css?v=9">
+    <link rel="stylesheet" href="styles.css?v=19">
   </head>
   <body>
+    <!-- Decorative rain-window scene: background-free rain layers sit over
+         the chosen view; Clean reveals that view sharp and unobstructed. -->
+    <div class="window-scene" aria-hidden="true">
+      <div class="scene-view"></div>
+      <div class="scene-rain-layer" id="rainLayer">
+        <div class="scene-fog-view"></div>
+        <div class="scene-mist"></div>
+        <div class="scene-rain-blend scene-rain-blend--shadows">
+          <video class="scene-rain-video" id="rainShadows" autoplay muted loop playsinline preload="auto" disablepictureinpicture>
+            <source src="assets/rain-layer-shadows.mp4" type="video/mp4">
+          </video>
+        </div>
+        <div class="scene-rain-blend scene-rain-blend--highlights">
+          <video class="scene-rain-video" id="rainHighlights" autoplay muted loop playsinline preload="auto" disablepictureinpicture>
+            <source src="assets/rain-layer-highlights.mp4" type="video/mp4">
+          </video>
+        </div>
+      </div>
+    </div>
+
     <!-- App shell -->
     <main class="shell" aria-label="Undistracted Timer">
       <!-- Top bar: app identity, appearance, and timer status -->
@@ -48,13 +66,34 @@
         </div>
         <div class="title-actions">
           <button class="theme-button web-only" id="webAmbientButton" type="button" aria-label="Ambient Sounds">
+            <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5H4Z"/>
+              <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/>
+            </svg>
             <span>Ambient Sounds</span>
           </button>
           <button class="theme-button web-only" id="webAppearanceButton" type="button" aria-label="Appearance">
+            <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <rect x="3.5" y="4.5" width="17" height="15" rx="3"/>
+              <circle cx="9" cy="10" r="1.6"/>
+              <path d="m5.5 17 4.2-4.2 2.8 2.7 2.4-2.3 3.6 3.6"/>
+            </svg>
             <span>Appearance</span>
           </button>
           <button class="theme-button web-only" id="webSettingsButton" type="button" aria-label="Settings">
+            <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M4 7.5h5M13 7.5h7M4 16.5h7M15 16.5h5"/>
+              <circle cx="11" cy="7.5" r="2"/>
+              <circle cx="13" cy="16.5" r="2"/>
+            </svg>
             <span>Settings</span>
+          </button>
+          <button class="theme-button glass-clean-button" id="cleanGlassButton" type="button" aria-pressed="false" aria-label="Clean glass" title="Clear the glass">
+            <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M11.5 3.5 13 7.7l4.2 1.5-4.2 1.5-1.5 4.2-1.5-4.2-4.2-1.5 4.2-1.5 1.5-4.2Z"/>
+              <path d="M18.5 15.2v4.6M16.2 17.5h4.6M5.5 16.4v3.2M3.9 18h3.2"/>
+            </svg>
+            <span id="cleanGlassLabel">Clean</span>
           </button>
           <p class="status-pill" id="statusText" aria-live="polite">Ready</p>
         </div>
@@ -190,11 +229,12 @@
           <h2 id="webAppearanceTitle">Background</h2>
           <button class="utility-button" id="webAppearanceCloseButton" type="button">Close</button>
         </header>
+        <p class="appearance-hint">Choose the view behind the rain. Clean hides the rain to show it completely.</p>
         <div class="web-appearance-grid" id="webAppearanceGrid"></div>
         <input type="file" id="webAppearanceFileInput" accept="image/*" multiple hidden>
         <div class="web-appearance-controls">
           <label class="web-appearance-slider">
-            <span>Opacity <strong id="webOpacityValue">72%</strong></span>
+            <span>Fog density <strong id="webOpacityValue">72%</strong></span>
             <input id="webOpacitySlider" type="range" min="0" max="100" step="1" value="72">
           </label>
           <label class="web-appearance-slider">
@@ -254,6 +294,6 @@
       </section>
     </div>
 
-    <script src="app.js?v=6" defer></script>
+    <script src="app.js?v=17" defer></script>
   </body>
 </html>
