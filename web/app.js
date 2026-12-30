@@ -94,6 +94,7 @@
   const AMBIENT_CROSSFADE_SECONDS = 8;
   const AMBIENT_LOOP_EDGE_GUARD_SECONDS = 3;
   const AMBIENT_LOOP_POLL_MS = 120;
+  const COMPLETION_GUARD_MS = 25;
 
   // Runtime state that changes while the page is open.
   let state = loadState();
@@ -101,10 +102,12 @@
   let reduceMotionQuery = null;
   let rainSyncHandle = null;
   let tickHandle = null;
+  let tickGeneration = 0;
+  let completionHandle = null;
+  let completionToken = 0;
   let audioContext = null;
   let wakeLock = null;
   let lastAmbientTrigger = null;
-  let autoStartHandle = null;
   let ambientState = {
     tracks: {}
   };
@@ -265,6 +268,7 @@
 
     elements.soundToggle.addEventListener("change", () => {
       state.settings.sound = elements.soundToggle.checked;
+      if (state.settings.sound) unlockAudio();
       saveState();
     });
 
@@ -295,6 +299,7 @@
       elements.webSoundToggle.addEventListener("change", () => {
         state.settings.sound = elements.webSoundToggle.checked;
         if (elements.soundToggle) elements.soundToggle.checked = elements.webSoundToggle.checked;
+        if (state.settings.sound) unlockAudio();
         saveState();
       });
     }
@@ -372,11 +377,7 @@
     }
 
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) {
-        return;
-      }
-
-      if (!state.isRunning) {
+      if (document.hidden || !state.isRunning) {
         return;
       }
 
@@ -385,6 +386,8 @@
         return;
       }
 
+      scheduleCompletionTimer();
+      requestWakeLock();
       render();
     });
 
@@ -614,13 +617,6 @@
     updateNotificationButton();
   }
 
-  function clearAutoStart() {
-    if (autoStartHandle !== null) {
-      window.clearTimeout(autoStartHandle);
-      autoStartHandle = null;
-    }
-  }
-
   function toggleTimer() {
     if (state.isRunning) {
       pauseTimer();
@@ -649,7 +645,6 @@
 
   // Pauses by converting the absolute end time back into remaining seconds.
   function pauseTimer() {
-    clearAutoStart();
     state.remaining = secondsRemaining();
     state.isRunning = false;
     state.endAt = null;
@@ -661,7 +656,6 @@
 
   // Resets the current mode to its configured duration without changing modes.
   function resetTimer() {
-    clearAutoStart();
     state.isRunning = false;
     state.endAt = null;
     state.currentDuration = modeDuration(state.mode);
@@ -678,7 +672,6 @@
       return;
     }
 
-    clearAutoStart();
     state.mode = nextMode;
     state.isRunning = false;
     state.endAt = null;
@@ -693,10 +686,12 @@
   // Shared completion flow for real timer endings and manual skips.
   // counted controls whether focus stats increase; automatic controls alerts.
   function finishMode({ counted, automatic }) {
-    clearAutoStart();
     const completedMode = state.mode;
     const completedDuration = state.currentDuration || modeDuration(completedMode);
-    const countedFocus = applyFocusCompletion(completedMode, counted, Date.now(), completedDuration);
+    // Use the scheduled end timestamp so a late background callback still
+    // credits the session to the day it actually finished.
+    const completedAt = automatic && state.endAt ? state.endAt : Date.now();
+    const countedFocus = applyFocusCompletion(completedMode, counted, completedAt, completedDuration);
 
     const nextMode = getNextMode(completedMode, countedFocus);
     state.mode = nextMode;
@@ -705,17 +700,24 @@
     state.isRunning = false;
     state.endAt = null;
     setTicking(false);
-    releaseWakeLock();
+
+    if (automatic && state.settings.autoStart) {
+      // Start the next session inside the same state transition. It is saved
+      // as already running, so throttling or an alert error cannot leave it
+      // paused or lose the auto-start.
+      state.isRunning = true;
+      state.endAt = Date.now() + state.currentDuration * 1000;
+      setTicking(true);
+      startAmbientSounds();
+    } else {
+      releaseWakeLock();
+    }
 
     saveState();
     render();
 
     if (automatic) {
       announceCompletion(completedMode);
-    }
-
-    if (automatic && state.settings.autoStart) {
-      autoStartHandle = window.setTimeout(startTimer, 700);
     }
   }
 
@@ -751,17 +753,63 @@
     return state.completedInCycle === 0 ? "long" : "short";
   }
 
-  // setInterval only drives UI updates. The real remaining time is calculated
-  // from Date.now(), which is more reliable when a browser throttles timers.
+  function clearCompletionTimer() {
+    completionToken += 1;
+    if (completionHandle !== null) {
+      window.clearTimeout(completionHandle);
+      completionHandle = null;
+    }
+  }
+
+  // A dedicated deadline timeout survives background throttling much better
+  // than a polling interval. Short nested timeout chains are also less likely
+  // to be delayed by browser timer alignment.
+  function scheduleCompletionTimer() {
+    clearCompletionTimer();
+    if (!state.isRunning || !state.endAt) {
+      return;
+    }
+
+    const token = completionToken;
+    const targetEndAt = state.endAt;
+    const delay = Math.max(0, targetEndAt - Date.now()) + COMPLETION_GUARD_MS;
+    completionHandle = window.setTimeout(() => {
+      // A stale callback must not clear the handle of a newer schedule.
+      if (token !== completionToken) {
+        return;
+      }
+      completionHandle = null;
+      if (!state.isRunning || state.endAt !== targetEndAt) {
+        return;
+      }
+
+      if (secondsRemaining() > 0) {
+        scheduleCompletionTimer();
+        return;
+      }
+
+      finishMode({ counted: true, automatic: true });
+    }, delay);
+  }
+
+  // The interval only refreshes visible UI. Completion is driven by both the
+  // deadline timeout above and this check when a throttled callback finally runs.
   function setTicking(shouldTick) {
     window.clearInterval(tickHandle);
     tickHandle = null;
+    tickGeneration += 1;
+    const generation = tickGeneration;
+    clearCompletionTimer();
 
     if (!shouldTick) {
       return;
     }
 
     tickHandle = window.setInterval(() => {
+      if (generation !== tickGeneration || !state.isRunning) {
+        return;
+      }
+
       const remaining = secondsRemaining();
       state.remaining = remaining;
 
@@ -772,6 +820,8 @@
 
       render();
     }, 1000);
+
+    scheduleCompletionTimer();
   }
 
   // Calculate remaining time from the saved end timestamp when running.
@@ -1299,33 +1349,53 @@
       saveState();
       updateNotificationButton();
     } catch {
+      state.settings.notifications = false;
       setTransientStatus("Notifications off");
+      saveState();
+      updateNotificationButton();
     }
   }
 
-  // Keep the notification button honest about browser support and permission.
+  // Keep both notification buttons honest about browser support and permission.
   function updateNotificationButton() {
+    const buttons = [elements.notifyButton, elements.webNotifyButton].filter(Boolean);
+    if (buttons.length === 0) return;
+
     if (!("Notification" in window)) {
-      elements.notifyButton.textContent = "Notifications unavailable";
-      elements.notifyButton.disabled = true;
+      buttons.forEach((button) => {
+        button.textContent = "Notifications unavailable";
+        button.disabled = true;
+      });
       return;
     }
 
+    let label = "Enable notifications";
     if (Notification.permission === "granted" && state.settings.notifications) {
-      elements.notifyButton.textContent = "Notifications enabled";
+      label = "Notifications enabled";
     } else if (Notification.permission === "denied") {
-      elements.notifyButton.textContent = "Notifications blocked";
-    } else {
-      elements.notifyButton.textContent = "Enable notifications";
+      label = "Notifications blocked";
     }
+
+    buttons.forEach((button) => {
+      button.textContent = label;
+      button.disabled = false;
+    });
   }
 
   // Runs the completion feedback: sound first, then optional notification.
+  // Failures here must never interrupt the timer or auto-start flow.
   function announceCompletion(completedMode) {
     const mode = modes[completedMode];
+    if (!mode) {
+      return;
+    }
 
     if (state.settings.sound) {
-      playChime(completedMode);
+      try {
+        playChime(completedMode);
+      } catch (error) {
+        console.warn("Could not play completion chime:", error);
+      }
     }
 
     if (!state.settings.notifications) {
@@ -1333,40 +1403,62 @@
     }
 
     if ("Notification" in window && Notification.permission === "granted") {
-      new Notification(mode.completeTitle, {
-        body: mode.completeMessage,
-        icon: "assets/app-icon.png",
-        badge: "assets/app-icon.png"
-      });
+      try {
+        new Notification(mode.completeTitle, {
+          body: mode.completeMessage,
+          icon: "assets/app-icon.png",
+          badge: "assets/app-icon.png"
+        });
+      } catch (error) {
+        console.warn("Could not show completion notification:", error);
+      }
     }
   }
 
-  // Browsers only allow audio after user interaction, so create the AudioContext
-  // when the user starts the timer instead of waiting until the session ends.
+  // Create or resume the shared AudioContext. Browsers may suspend it while a
+  // tab is hidden, so every chime explicitly resumes it before scheduling notes.
   function unlockAudio() {
-    if (!state.settings.sound || audioContext) {
-      return;
+    if (!state.settings.sound) {
+      return null;
     }
 
-    const AudioContext = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContext) {
-      return;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      return null;
     }
 
-    audioContext = new AudioContext();
+    if (!audioContext) {
+      try {
+        audioContext = new AudioContextClass();
+      } catch (error) {
+        console.warn("Could not create audio context:", error);
+        audioContext = null;
+        return null;
+      }
+    }
+
     if (audioContext.state === "suspended") {
-      audioContext.resume();
+      try {
+        const resumeResult = audioContext.resume();
+        if (resumeResult && typeof resumeResult.catch === "function") {
+          resumeResult.catch(() => {});
+        }
+      } catch (error) {
+        console.warn("Could not resume audio context:", error);
+      }
     }
+
+    return audioContext;
   }
 
   // Play different note patterns for finished focus sessions and finished breaks.
   function playChime(completedMode) {
-    unlockAudio();
-    if (!audioContext) {
+    const context = unlockAudio();
+    if (!context) {
       return;
     }
 
-    const now = audioContext.currentTime;
+    const now = context.currentTime;
     const pattern = completedMode === "focus"
       ? {
           type: "triangle",
@@ -1391,15 +1483,15 @@
     // Each note gets its own gain envelope so the sound is clear but not clipped.
     pattern.notes.forEach(({ frequency, time, length }) => {
       const start = now + time;
-      const oscillator = audioContext.createOscillator();
-      const gain = audioContext.createGain();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
       oscillator.type = pattern.type;
       oscillator.frequency.setValueAtTime(frequency, start);
       gain.gain.setValueAtTime(0.0001, start);
       gain.gain.exponentialRampToValueAtTime(pattern.volume, start + 0.018);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
       oscillator.connect(gain);
-      gain.connect(audioContext.destination);
+      gain.connect(context.destination);
       oscillator.start(start);
       oscillator.stop(start + length + 0.04);
     });
@@ -1407,7 +1499,7 @@
 
   // Ask supported browsers to keep the screen awake while the timer is running.
   async function requestWakeLock() {
-    if (!("wakeLock" in navigator)) {
+    if (!("wakeLock" in navigator) || wakeLock) {
       return;
     }
 
@@ -1667,6 +1759,7 @@
     if (elements.webLongEvery) elements.webLongEvery.value = state.settings.longEvery;
     if (elements.webAutoStartToggle) elements.webAutoStartToggle.checked = state.settings.autoStart;
     if (elements.webSoundToggle) elements.webSoundToggle.checked = state.settings.sound;
+    updateNotificationButton();
     elements.webSettingsOverlay.hidden = false;
   }
 
