@@ -26,25 +26,18 @@
     </script>
 
     <!-- Main stylesheet -->
-    <link rel="stylesheet" href="styles.css?v=21">
+    <link rel="stylesheet" href="styles.css?v=23">
   </head>
   <body>
-    <!-- Decorative rain-window scene: background-free rain layers sit over
+    <!-- Decorative rain-window scene: a live WebGL rain simulation runs over
          the chosen view; Clean reveals that view sharp and unobstructed. -->
     <div class="window-scene" aria-hidden="true">
       <div class="scene-view"></div>
       <div class="scene-rain-layer" id="rainLayer">
-        <div class="scene-fog-view"></div>
-        <div class="scene-mist"></div>
-        <div class="scene-rain-blend scene-rain-blend--shadows">
-          <video class="scene-rain-video" id="rainShadows" autoplay muted loop playsinline preload="auto" disablepictureinpicture>
-            <source src="assets/rain-layer-shadows.mp4?v=2" type="video/mp4">
-          </video>
-        </div>
-        <div class="scene-rain-blend scene-rain-blend--highlights">
-          <video class="scene-rain-video" id="rainHighlights" autoplay muted loop playsinline preload="auto" disablepictureinpicture>
-            <source src="assets/rain-layer-highlights.mp4?v=2" type="video/mp4">
-          </video>
+        <canvas class="scene-rain-canvas" id="rainCanvas"></canvas>
+        <div class="scene-rain-fallback">
+          <div class="scene-fog-view"></div>
+          <div class="scene-mist"></div>
         </div>
       </div>
     </div>
@@ -235,7 +228,7 @@
           <h2 id="webAppearanceTitle">Background</h2>
           <button class="utility-button" id="webAppearanceCloseButton" type="button">Close</button>
         </header>
-        <p class="appearance-hint">Choose the view behind the rain. Clean hides the rain to show it completely.</p>
+        <p class="appearance-hint">Choose the view behind the rain, or drag on the timer stage to draw on the glass. Clean hides the rain completely.</p>
         <div class="web-appearance-grid" id="webAppearanceGrid"></div>
         <input type="file" id="webAppearanceFileInput" accept="image/*" multiple hidden>
         <div class="web-appearance-controls">
@@ -309,6 +302,7 @@
       </section>
     </div>
 
-    <script src="app.js?v=20" defer></script>
+    <script src="vendor/raindrop-fx.bundle.js?v=1" defer></script>
+    <script src="app.js?v=22" defer></script>
   </body>
 </html>

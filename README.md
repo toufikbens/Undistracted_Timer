@@ -20,6 +20,7 @@ Mobile:
 ## Features
 
 - Focus, short break, and long break modes
+- Live WebGL2 rain-on-glass effect with refracting drops, drifting mist, and drag-to-draw wiping on the glass
 - Precise timer that stays accurate when the tab is backgrounded
 - Configurable durations and long-break cadence
 - Ambient sounds with per-track volume, multi-track mixing, and seamless
@@ -52,7 +53,7 @@ npm run desktop:release
 
 ## Credits
 
-- Rain-on-glass footage: supplied by the project author and processed into separate highlight and shadow layers.
+- Rain-on-glass simulation: [RaindropFX](https://github.com/SardineFish/raindrop-fx) by SardineFish, MIT License. The bundled build and license are in `web/vendor/`.
 
 ## Live Site
 

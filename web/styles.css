@@ -117,8 +117,9 @@ a {
 
 /* --------------------------------------------------------------------------
    Window scene
-   Real rain-on-glass footage fills the pane. Under it sits the plain or chosen
-   view, which Clean reveals when the rain layer fades away.
+   A live WebGL rain-glass simulation fills the pane. Under it sits the plain
+   or chosen view, which Clean reveals when the rain layer fades away. The CSS
+   fog layers are kept as a static fallback if WebGL2 is unavailable.
    -------------------------------------------------------------------------- */
 
 .window-scene {
@@ -178,35 +179,39 @@ body.glass-is-clean .scene-view {
   transition: opacity 0.25s ease;
 }
 
-/* Two background-free footage layers: dark refractions multiply into the view
-   while bright wet highlights screen on top. The blend wrapper keeps Safari
-   blending correctly while the video itself takes the Glass blur filter. */
-.scene-rain-blend {
+.scene-rain-canvas {
   position: absolute;
   inset: 0;
-  pointer-events: none;
-}
-
-.scene-rain-blend--shadows {
-  mix-blend-mode: multiply;
-}
-
-.scene-rain-blend--highlights {
-  mix-blend-mode: screen;
-}
-
-.scene-rain-video {
-  position: absolute;
-  inset: -2%;
   display: block;
-  width: 104%;
-  height: 104%;
-  max-width: none;
-  object-fit: cover;
-  object-position: center;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  filter: blur(calc(var(--glass-blur) * 0.18));
-  transform: translateZ(0);
+}
+
+.scene-rain-fallback {
+  position: absolute;
+  inset: 0;
+  display: none;
+  overflow: hidden;
+}
+
+body.rain-fallback .scene-rain-fallback {
+  display: block;
+}
+
+body.rain-fallback .scene-rain-canvas {
+  display: none;
+}
+
+body.has-rain-layer:not(.rain-fallback) .timer-stage {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+body.is-drawing-glass {
+  cursor: crosshair;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* --------------------------------------------------------------------------

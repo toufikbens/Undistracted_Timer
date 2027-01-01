@@ -95,12 +95,32 @@
   const AMBIENT_LOOP_EDGE_GUARD_SECONDS = 3;
   const AMBIENT_LOOP_POLL_MS = 120;
   const COMPLETION_GUARD_MS = 25;
+  const RAIN_MAX_PIXELS = 9000000;
+  const RAIN_MIST_TIME = 8;
+  const RAIN_MIST_RGB = [0.06, 0.08, 0.095];
 
   // Runtime state that changes while the page is open.
   let state = loadState();
   let glassIsClean = false;
   let reduceMotionQuery = null;
-  let rainSyncHandle = null;
+  let rainEngine = null;
+  let rainEngineReady = false;
+  let rainFallback = false;
+  let rainLoopHandle = null;
+  let rainLastFrame = 0;
+  let rainClock = 0;
+  let rainStillRendering = false;
+  let rainVisible = false;
+  let currentFogDensity = 0.72;
+  let currentGlassBlur = 14;
+  let rainBackgroundSource = null;
+  let rainBackgroundQueued = null;
+  let rainBackgroundBusy = false;
+  let rainBackgroundReloadTimer = null;
+  let rainResizeTimer = null;
+  let rainDrawnDrops = [];
+  let glassStroke = null;
+  let plainRainBackground = null;
   let tickHandle = null;
   let tickGeneration = 0;
   let completionHandle = null;
@@ -172,8 +192,7 @@
     webTodayMetric: document.getElementById("webTodayMetric"),
     webMinutesMetric: document.getElementById("webMinutesMetric"),
     rainLayer: document.getElementById("rainLayer"),
-    rainShadows: document.getElementById("rainShadows"),
-    rainHighlights: document.getElementById("rainHighlights"),
+    rainCanvas: document.getElementById("rainCanvas"),
     cleanGlassButton: document.getElementById("cleanGlassButton"),
     cleanGlassLabel: document.getElementById("cleanGlassLabel")
   };
@@ -184,6 +203,7 @@
   function initialise() {
     applyRuntime();
     reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    initRainEngine();
     rollTodayIfNeeded();
     restoreRunningTimer();
     applyBackground();
@@ -376,7 +396,20 @@
       }
     }
 
+    document.addEventListener("pointerdown", startGlassStroke, { passive: false });
+    document.addEventListener("pointermove", moveGlassStroke, { passive: false });
+    document.addEventListener("pointerup", finishGlassStrokeFromEvent);
+    document.addEventListener("pointercancel", cancelGlassStrokeFromEvent);
+    window.addEventListener("blur", () => {
+      if (glassStroke) endGlassStroke(false);
+    });
+    window.addEventListener("resize", () => {
+      window.clearTimeout(rainResizeTimer);
+      rainResizeTimer = window.setTimeout(resizeRainEngine, 140);
+    });
+
     document.addEventListener("visibilitychange", () => {
+      rainLastFrame = 0;
       if (document.hidden || !state.isRunning) {
         return;
       }
@@ -1931,6 +1964,8 @@
     } else {
       document.documentElement.style.setProperty("--web-bg-image", "none");
     }
+    rainBackgroundSource = hasView ? bg : getPlainRainBackground();
+    queueRainBackground(rainBackgroundSource);
     applyGlass();
   }
 
@@ -1952,63 +1987,522 @@
     }
 
     const fogDensity = glassIsClean ? 0 : opacity / 100;
-    const rainVisible = fogDensity > 0.001;
-    // The footage stays bright and immersive; clean glass leaves only a hint of pane tint.
-    const surfaceAlpha = rainVisible ? 0.08 + fogDensity * 0.06 : 0.06;
+    const nextRainVisible = fogDensity > 0.001;
+    const surfaceAlpha = nextRainVisible ? 0.14 + fogDensity * 0.1 : 0.06;
+    currentFogDensity = fogDensity;
+    currentGlassBlur = blur;
     document.documentElement.style.setProperty("--glass-blur", `${blur}px`);
     document.documentElement.style.setProperty("--surface-alpha", surfaceAlpha.toFixed(2));
     document.documentElement.style.setProperty("--mist-opacity", fogDensity.toFixed(2));
-    elements.body.classList.toggle("glass-is-clean", !rainVisible);
-    elements.body.classList.toggle("has-rain-layer", rainVisible);
-    applyRainVisibility(rainVisible);
+    elements.body.classList.toggle("glass-is-clean", !nextRainVisible);
+    elements.body.classList.toggle("has-rain-layer", nextRainVisible);
+    applyRainVisibility(nextRainVisible);
+    syncRainEngineOptions();
     syncCleanGlassButton();
   }
 
-  function applyRainVisibility(rainVisible) {
-    if (elements.rainLayer) {
-      elements.rainLayer.classList.toggle("is-hidden", !rainVisible);
+  // ---------------------------------------------------------------------------
+  // Live rain glass (RaindropFX / WebGL2), with a CSS fog fallback.
+  // ---------------------------------------------------------------------------
+
+  function getPlainRainBackground() {
+    if (plainRainBackground) return plainRainBackground;
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 288;
+    const g = canvas.getContext("2d");
+    if (g) {
+      const base = g.createLinearGradient(0, 0, 0, 288);
+      base.addColorStop(0, "#3c5864");
+      base.addColorStop(0.42, "#2c4652");
+      base.addColorStop(0.78, "#1a303b");
+      base.addColorStop(1, "#0c1c25");
+      g.fillStyle = base;
+      g.fillRect(0, 0, 512, 288);
+
+      const glowA = g.createRadialGradient(512 * 0.3, 288 * 0.27, 0, 512 * 0.3, 288 * 0.27, 288 * 0.68);
+      glowA.addColorStop(0, "rgba(198, 222, 226, 0.46)");
+      glowA.addColorStop(0.45, "rgba(158, 194, 203, 0.16)");
+      glowA.addColorStop(1, "rgba(158, 194, 203, 0)");
+      g.fillStyle = glowA;
+      g.fillRect(0, 0, 512, 288);
+
+      const glowB = g.createRadialGradient(512 * 0.78, 288 * 0.2, 0, 512 * 0.78, 288 * 0.2, 288 * 0.52);
+      glowB.addColorStop(0, "rgba(166, 203, 214, 0.26)");
+      glowB.addColorStop(1, "rgba(166, 203, 214, 0)");
+      g.fillStyle = glowB;
+      g.fillRect(0, 0, 512, 288);
+
+      const shade = g.createRadialGradient(512 * 0.62, 288 * 0.9, 0, 512 * 0.62, 288 * 0.9, 288 * 0.64);
+      shade.addColorStop(0, "rgba(4, 15, 21, 0.46)");
+      shade.addColorStop(1, "rgba(4, 15, 21, 0)");
+      g.fillStyle = shade;
+      g.fillRect(0, 0, 512, 288);
     }
-    const videos = [elements.rainShadows, elements.rainHighlights].filter(Boolean);
-    if (videos.length === 0) return;
-    const allowMotion = !reduceMotionQuery || !reduceMotionQuery.matches;
-    if (rainVisible && allowMotion) {
-      videos.forEach((video) => {
-        const playRequest = video.play();
-        if (playRequest && typeof playRequest.catch === "function") {
-          playRequest.catch(() => {});
-        }
-      });
-      startRainSync();
-    } else {
-      videos.forEach((video) => video.pause());
-      stopRainSync();
-    }
+    plainRainBackground = canvas.toDataURL("image/png");
+    return plainRainBackground;
   }
 
-  // Both footage layers must show the same instant so highlights sit exactly on
-  // their refractions. Nudge the lagging layer whenever it drifts by a frame.
-  function startRainSync() {
-    if (rainSyncHandle !== null) return;
-    const step = () => {
-      rainSyncHandle = null;
-      if (!elements.rainLayer || elements.rainLayer.classList.contains("is-hidden")) return;
-      const shadows = elements.rainShadows;
-      const highlights = elements.rainHighlights;
-      if (!shadows || !highlights) return;
-      const drift = shadows.currentTime - highlights.currentTime;
-      if (Math.abs(drift) > 0.04) {
-        if (drift > 0) shadows.currentTime = highlights.currentTime;
-        else highlights.currentTime = shadows.currentTime;
-      }
-      rainSyncHandle = window.requestAnimationFrame(step);
+  function computeRainBlurSteps(blur) {
+    if (blur <= 0.5) return 0;
+    return Math.min(4, Math.max(1, Math.round(blur / 8)));
+  }
+
+  function getRainCanvasMetrics() {
+    const cssWidth = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
+    const cssHeight = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const pixelBudget = Math.sqrt(RAIN_MAX_PIXELS / (cssWidth * cssHeight));
+    const pixelRatio = Math.max(0.75, Math.min(dpr, 2, pixelBudget));
+    const width = Math.max(320, Math.round(cssWidth * pixelRatio));
+    const height = Math.max(240, Math.round(cssHeight * pixelRatio));
+    const scale = Math.min(2, Math.max(0.85, width / 1280));
+    return { width, height, scale };
+  }
+
+  function buildRainOptions(metrics) {
+    const k = metrics.scale;
+    const blurSteps = computeRainBlurSteps(currentGlassBlur);
+    const mistAlpha = Math.min(1, 0.25 + currentFogDensity * 0.85);
+    return {
+      canvas: elements.rainCanvas,
+      width: metrics.width,
+      height: metrics.height,
+      background: getPlainRainBackground(),
+      spawnSize: [58 * k, 96 * k],
+      spawnInterval: [0.14, 0.32],
+      spawnLimit: 1500,
+      gravity: 2400 * k,
+      slipRate: 0.84,
+      motionInterval: [0.12, 0.42],
+      colliderSize: 1,
+      trailDropDensity: 0.2,
+      trailDistance: [18 * k, 30 * k],
+      trailDropSize: [0.3, 0.5],
+      trailSpread: 0.6,
+      initialSpread: 0.5,
+      shrinkRate: 0.012,
+      velocitySpread: 0.3,
+      evaporate: 10,
+      xShifting: [0, 0.08],
+      backgroundBlurSteps: blurSteps,
+      mist: true,
+      mistColor: [...RAIN_MIST_RGB, mistAlpha],
+      mistTime: RAIN_MIST_TIME,
+      mistBlurStep: Math.min(6, blurSteps + 2),
+      dropletsPerSeconds: 520,
+      dropletSize: [9 * k, 26 * k],
+      smoothRaindrop: [0.96, 0.99],
+      refractBase: 0.4,
+      refractScale: 0.6,
+      raindropCompose: "smoother",
+      raindropLightPos: [-1, 1, 2, 0],
+      raindropDiffuseLight: [0.46, 0.5, 0.54],
+      raindropShadowOffset: 0.56,
+      raindropEraserSize: [0.93, 1],
+      raindropSpecularLight: [0.24, 0.27, 0.3],
+      raindropSpecularShininess: 72,
+      raindropLightBump: 1
     };
-    rainSyncHandle = window.requestAnimationFrame(step);
   }
 
-  function stopRainSync() {
-    if (rainSyncHandle === null) return;
-    window.cancelAnimationFrame(rainSyncHandle);
-    rainSyncHandle = null;
+  function enableRainFallback() {
+    rainFallback = true;
+    rainEngineReady = false;
+    elements.body.classList.add("rain-fallback");
+    if (elements.rainCanvas) elements.rainCanvas.style.display = "none";
+  }
+
+  async function initRainEngine() {
+    const RaindropFXClass = window.RaindropFX;
+    const canvas = elements.rainCanvas;
+    if (!RaindropFXClass || !canvas) {
+      enableRainFallback();
+      return;
+    }
+
+    try {
+      const probeCanvas = document.createElement("canvas");
+      if (!probeCanvas.getContext("webgl2")) {
+        throw new Error("WebGL2 is not available");
+      }
+
+      const metrics = getRainCanvasMetrics();
+      canvas.width = metrics.width;
+      canvas.height = metrics.height;
+      const engine = new RaindropFXClass(buildRainOptions(metrics));
+      rainEngine = engine;
+      await engine.start();
+      // RaindropFX's own loop is replaced by our controller so Clean can pause
+      // the simulation without reloading textures or losing the drop state.
+      engine.stop();
+      if (rainEngine !== engine) return;
+      engine.options.mistTime = RAIN_MIST_TIME;
+      // Warm the simulation for a couple of seconds so the glass starts with
+      // established drops and condensation instead of an empty pane.
+      rainClock = 0;
+      for (let i = 0; i < 120; i += 1) {
+        rainClock += 1 / 30;
+        engine.update({ dt: 1 / 30, total: rainClock });
+      }
+      try {
+        if (engine.renderer && typeof engine.renderer.drawMist === "function") {
+          // Start with the glass already fogged instead of waiting for mist to build up.
+          engine.renderer.drawMist(RAIN_MIST_TIME);
+        }
+      } catch (error) {
+        // The mist still builds naturally if pre-filling is unavailable.
+      }
+      rainEngineReady = true;
+      rainLastFrame = 0;
+      queueRainBackground(rainBackgroundSource || getPlainRainBackground());
+      applyGlass();
+    } catch (error) {
+      console.warn("RaindropFX could not start; using the static glass fallback.", error);
+      if (rainEngine) {
+        try {
+          rainEngine.stop();
+        } catch (stopError) {
+          // Ignore cleanup failures on a failed engine.
+        }
+      }
+      rainEngine = null;
+      enableRainFallback();
+      applyGlass();
+    }
+  }
+
+  function queueRainBackground(source) {
+    if (!source) return;
+    rainBackgroundQueued = source;
+    if (!rainEngineReady || !rainEngine || rainBackgroundBusy) return;
+    drainRainBackgroundQueue();
+  }
+
+  async function drainRainBackgroundQueue() {
+    if (!rainEngine || !rainEngineReady || rainBackgroundBusy) return;
+    rainBackgroundBusy = true;
+    try {
+      while (rainBackgroundQueued !== null && rainEngine && rainEngineReady) {
+        const source = rainBackgroundQueued;
+        rainBackgroundQueued = null;
+        try {
+          await rainEngine.setBackground(source);
+        } catch (error) {
+          console.warn("Could not load the selected rain background.", error);
+          const fallbackSource = getPlainRainBackground();
+          if (source !== fallbackSource) {
+            rainBackgroundQueued = fallbackSource;
+          }
+        }
+      }
+    } finally {
+      rainBackgroundBusy = false;
+    }
+    if (rainVisible && !rainLoopHandle) {
+      renderRainStillFrame();
+    }
+  }
+
+  function scheduleRainBackgroundReload() {
+    window.clearTimeout(rainBackgroundReloadTimer);
+    rainBackgroundReloadTimer = window.setTimeout(() => {
+      rainBackgroundReloadTimer = null;
+      if (rainEngineReady && rainBackgroundSource) {
+        queueRainBackground(rainBackgroundSource);
+      }
+    }, 140);
+  }
+
+  function syncRainEngineOptions() {
+    if (rainEngine && rainEngineReady) {
+      const opts = rainEngine.options;
+      const steps = computeRainBlurSteps(currentGlassBlur);
+      const mistStep = Math.min(6, steps + 2);
+      const mistAlpha = Math.min(1, 0.25 + currentFogDensity * 0.85);
+      const blurStepsChanged = opts.backgroundBlurSteps !== steps || opts.mistBlurStep !== mistStep;
+      opts.mist = true;
+      opts.mistTime = RAIN_MIST_TIME;
+      opts.mistColor = [...RAIN_MIST_RGB, mistAlpha];
+      opts.backgroundBlurSteps = steps;
+      opts.mistBlurStep = mistStep;
+      if (blurStepsChanged && rainBackgroundSource) {
+        scheduleRainBackgroundReload();
+      }
+    }
+    updateRainLoop();
+  }
+
+  function applyRainVisibility(visible) {
+    rainVisible = visible;
+    if (elements.rainLayer) {
+      elements.rainLayer.classList.toggle("is-hidden", !visible);
+    }
+    if (!visible) {
+      endGlassStroke(false);
+    }
+  }
+
+  function rainShouldAnimate() {
+    return rainVisible && rainEngineReady && !rainFallback && !(reduceMotionQuery && reduceMotionQuery.matches);
+  }
+
+  function updateRainLoop() {
+    if (rainShouldAnimate()) {
+      if (rainLoopHandle === null) {
+        rainLastFrame = 0;
+        rainLoopHandle = window.requestAnimationFrame(stepRainEngine);
+      }
+      return;
+    }
+
+    if (rainLoopHandle !== null) {
+      window.cancelAnimationFrame(rainLoopHandle);
+      rainLoopHandle = null;
+    }
+    if (rainVisible && rainEngineReady && !rainFallback && reduceMotionQuery && reduceMotionQuery.matches) {
+      renderRainStillFrame();
+    }
+  }
+
+  function stepRainEngine(now) {
+    rainLoopHandle = null;
+    if (!rainShouldAnimate() || !rainEngine) return;
+
+    if (!rainLastFrame) rainLastFrame = now;
+    let dt = (now - rainLastFrame) / 1000;
+    rainLastFrame = now;
+    if (!Number.isFinite(dt) || dt <= 0) dt = 1 / 60;
+    dt = Math.min(dt, 0.05);
+    rainClock += dt;
+
+    updateDrawnRainDrops(now);
+    try {
+      rainEngine.update({ dt, total: rainClock });
+    } catch (error) {
+      console.warn("RaindropFX render failed; using the static glass fallback.", error);
+      enableRainFallback();
+      applyGlass();
+      return;
+    }
+
+    if (rainShouldAnimate()) {
+      rainLoopHandle = window.requestAnimationFrame(stepRainEngine);
+    }
+  }
+
+  function renderRainStillFrame() {
+    if (!rainEngine || !rainEngineReady || rainFallback || rainStillRendering) return;
+    rainStillRendering = true;
+    try {
+      for (let i = 0; i < 10; i += 1) {
+        rainClock += 0.04;
+        updateDrawnRainDrops(performance.now());
+        rainEngine.update({ dt: 0.04, total: rainClock });
+      }
+    } catch (error) {
+      console.warn("RaindropFX still frame failed:", error);
+    } finally {
+      rainStillRendering = false;
+    }
+  }
+
+  function clearDrawnRainDrops() {
+    endGlassStroke(false);
+    for (const entry of rainDrawnDrops) {
+      entry.drop.destroied = true;
+    }
+    rainDrawnDrops = [];
+  }
+
+  function resizeRainEngine() {
+    if (!rainEngine || !rainEngineReady || !elements.rainCanvas) return;
+    const metrics = getRainCanvasMetrics();
+    const canvas = elements.rainCanvas;
+    if (canvas.width === metrics.width && canvas.height === metrics.height) return;
+
+    clearDrawnRainDrops();
+    canvas.width = metrics.width;
+    canvas.height = metrics.height;
+    const k = metrics.scale;
+    const opts = rainEngine.options;
+    opts.spawnSize = [58 * k, 96 * k];
+    opts.trailDistance = [18 * k, 30 * k];
+    opts.dropletSize = [9 * k, 26 * k];
+    opts.gravity = 2400 * k;
+    opts.width = metrics.width;
+    opts.height = metrics.height;
+    rainLastFrame = 0;
+    try {
+      rainEngine.resize(metrics.width, metrics.height);
+    } catch (error) {
+      console.warn("RaindropFX resize failed; using the static glass fallback.", error);
+      enableRainFallback();
+      applyGlass();
+      return;
+    }
+    if (rainVisible && !rainLoopHandle) {
+      renderRainStillFrame();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Drawing on the glass: held drops follow the pointer and wipe the mist,
+  // leaving natural falling drops and ephemeral trail drops behind.
+  // ---------------------------------------------------------------------------
+
+  function isGlassUiTarget(target) {
+    if (!(target instanceof Element)) return false;
+    return Boolean(target.closest("button, a, input, select, textarea, label, [role='button'], [role='tab'], .titlebar, .side-panel, .mode-tabs, .ambient-overlay, .web-appearance-overlay, .web-settings-overlay, .traffic-lights"));
+  }
+
+  function canStartGlassStroke(event) {
+    if (!rainVisible || !rainEngineReady || rainFallback || !rainEngine) return false;
+    if (reduceMotionQuery && reduceMotionQuery.matches) return false;
+    if (event.pointerType === "mouse" && event.button !== 0) return false;
+    if (event.isPrimary === false) return false;
+    if (isGlassUiTarget(event.target)) return false;
+    return true;
+  }
+
+  function rainWorldPoint(clientX, clientY) {
+    const rect = elements.rainCanvas.getBoundingClientRect();
+    const width = rainEngine.options.width;
+    const height = rainEngine.options.height;
+    return {
+      x: (clientX - rect.left) * (width / Math.max(1, rect.width)),
+      y: height - (clientY - rect.top) * (height / Math.max(1, rect.height))
+    };
+  }
+
+  function rainVector(x, y) {
+    const vector = rainEngine.options.viewport.size.clone();
+    vector.x = x;
+    vector.y = y;
+    return vector;
+  }
+
+  function rainParamScale() {
+    const width = rainEngine ? rainEngine.options.width : 1280;
+    return Math.min(2, Math.max(0.85, width / 1280));
+  }
+
+  function holdRainDrop(drop) {
+    drop.updateRaindrop = () => {};
+    Object.defineProperty(drop, "mergeDistance", {
+      get: () => -1e5,
+      configurable: true
+    });
+  }
+
+  function spawnHeldRainDrop(x, y, size, expiresAt) {
+    if (!rainEngine) return null;
+    const drop = rainEngine.simulator.spawner.spawn(rainVector(x, y), size, 1);
+    holdRainDrop(drop);
+    rainEngine.simulator.add(drop);
+    if (expiresAt) {
+      rainDrawnDrops.push({ drop, expiresAt });
+      while (rainDrawnDrops.length > 320) {
+        const oldest = rainDrawnDrops.shift();
+        oldest.drop.destroied = true;
+      }
+    }
+    return drop;
+  }
+
+  function updateDrawnRainDrops(now) {
+    if (rainDrawnDrops.length === 0) return;
+    const remaining = [];
+    for (const entry of rainDrawnDrops) {
+      if (now >= entry.expiresAt) {
+        entry.drop.destroied = true;
+      } else {
+        remaining.push(entry);
+      }
+    }
+    rainDrawnDrops = remaining;
+  }
+
+  function startGlassStroke(event) {
+    if (glassStroke || !canStartGlassStroke(event)) return;
+    const point = rainWorldPoint(event.clientX, event.clientY);
+    const size = 42 * rainParamScale();
+    const drop = spawnHeldRainDrop(point.x, point.y, size, 0);
+    if (!drop) return;
+    glassStroke = { id: event.pointerId, drop, x: point.x, y: point.y, size };
+    elements.body.classList.add("is-drawing-glass");
+    event.preventDefault();
+  }
+
+  function moveGlassStroke(event) {
+    if (!glassStroke || event.pointerId !== glassStroke.id) return;
+    const point = rainWorldPoint(event.clientX, event.clientY);
+    const dx = point.x - glassStroke.x;
+    const dy = point.y - glassStroke.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance < 0.5) return;
+
+    if (glassStroke.drop && !glassStroke.drop.destroied) {
+      glassStroke.drop.pos.x = point.x;
+      glassStroke.drop.pos.y = point.y;
+    }
+
+    const spacing = Math.max(3, glassStroke.size * 0.24);
+    const count = Math.min(30, Math.floor(distance / spacing));
+    const now = performance.now();
+    for (let i = 1; i <= count; i += 1) {
+      const t = i / (count + 1);
+      spawnHeldRainDrop(
+        glassStroke.x + dx * t,
+        glassStroke.y + dy * t,
+        glassStroke.size * 0.9,
+        now + 1600
+      );
+    }
+
+    glassStroke.x = point.x;
+    glassStroke.y = point.y;
+    event.preventDefault();
+  }
+
+  function endGlassStroke(release) {
+    if (!glassStroke) return;
+    const drop = glassStroke.drop;
+    glassStroke = null;
+    elements.body.classList.remove("is-drawing-glass");
+    if (!drop) return;
+
+    if (release && rainEngineReady && !rainFallback && !drop.destroied) {
+      try {
+        delete drop.updateRaindrop;
+        delete drop.mergeDistance;
+        if (drop.velocity) {
+          drop.velocity.x = 0;
+          drop.velocity.y = -140 * rainParamScale();
+        }
+        rainDrawnDrops.push({ drop, expiresAt: performance.now() + 4200 });
+        while (rainDrawnDrops.length > 320) {
+          const oldest = rainDrawnDrops.shift();
+          oldest.drop.destroied = true;
+        }
+        return;
+      } catch (error) {
+        // Fall through and remove the stroke drop safely.
+      }
+    }
+    drop.destroied = true;
+  }
+
+  function finishGlassStrokeFromEvent(event) {
+    if (glassStroke && event.pointerId === glassStroke.id) {
+      endGlassStroke(true);
+    }
+  }
+
+  function cancelGlassStrokeFromEvent(event) {
+    if (glassStroke && event.pointerId === glassStroke.id) {
+      endGlassStroke(false);
+    }
   }
 
   function handleMotionPreferenceChange() {
