@@ -44,11 +44,23 @@ The Tauri app ships as a universal binary for Intel and Apple Silicon Macs.
 
 ### Build from source
 
+Universal build:
+
 ```sh
-rustup target add x86_64-apple-darwin
+rustup target add x86_64-apple-darwin aarch64-apple-darwin
 npm install
 npm run desktop:release
 ```
+
+Apple Silicon only:
+
+```sh
+rustup target add aarch64-apple-darwin
+npm install
+npm run desktop:release:silicon
+```
+
+Release artifacts are copied to `dist/`.
 
 
 ## Credits

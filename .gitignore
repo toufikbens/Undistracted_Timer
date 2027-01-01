@@ -8,5 +8,6 @@ dist/
 src-tauri/target/
 src-tauri/gen/*
 
-# Raw source footage; processed into rain-layer-*.mp4
+# Raw local source footage; not used by the app or bundled into the desktop build
+raw/
 web/assets/rain_video.mp4
