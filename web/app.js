@@ -144,8 +144,9 @@
   let rainBackgroundBusy = false;
   let rainBackgroundReloadTimer = null;
   let rainResizeTimer = null;
-  let rainDrawnDrops = [];
   let glassStroke = null;
+  let glassWipeQueue = [];
+  let glassBrushTexture = null;
   let plainRainBackground = null;
   let tickHandle = null;
   let tickGeneration = 0;
@@ -427,7 +428,7 @@
     document.addEventListener("pointerup", finishGlassStrokeFromEvent);
     document.addEventListener("pointercancel", cancelGlassStrokeFromEvent);
     window.addEventListener("blur", () => {
-      if (glassStroke) endGlassStroke(false);
+      if (glassStroke) endGlassStroke();
     });
     window.addEventListener("resize", () => {
       window.clearTimeout(rainResizeTimer);
@@ -2291,7 +2292,8 @@
       elements.rainLayer.classList.toggle("is-hidden", !visible);
     }
     if (!visible) {
-      endGlassStroke(false);
+      endGlassStroke();
+      glassWipeQueue = [];
     }
   }
 
@@ -2336,7 +2338,7 @@
     dt = Math.min(Math.max(dt, 1 / 120), 0.05);
     rainClock += dt;
 
-    updateDrawnRainDrops(now);
+    flushGlassWipes();
     try {
       rainEngine.update({ dt, total: rainClock });
     } catch (error) {
@@ -2357,7 +2359,6 @@
     try {
       for (let i = 0; i < 10; i += 1) {
         rainClock += 0.04;
-        updateDrawnRainDrops(performance.now());
         rainEngine.update({ dt: 0.04, total: rainClock });
       }
     } catch (error) {
@@ -2367,12 +2368,9 @@
     }
   }
 
-  function clearDrawnRainDrops() {
-    endGlassStroke(false);
-    for (const entry of rainDrawnDrops) {
-      entry.drop.destroied = true;
-    }
-    rainDrawnDrops = [];
+  function clearGlassInteraction() {
+    endGlassStroke();
+    glassWipeQueue = [];
   }
 
   function resizeRainEngine() {
@@ -2381,7 +2379,7 @@
     const canvas = elements.rainCanvas;
     if (canvas.width === metrics.width && canvas.height === metrics.height) return;
 
-    clearDrawnRainDrops();
+    clearGlassInteraction();
     canvas.width = metrics.width;
     canvas.height = metrics.height;
     const k = metrics.scale;
@@ -2435,61 +2433,105 @@
     };
   }
 
-  function rainVector(x, y) {
-    const vector = rainEngine.options.viewport.size.clone();
-    vector.x = x;
-    vector.y = y;
-    return vector;
-  }
-
   function rainParamScale() {
     const width = rainEngine ? rainEngine.options.width : 1280;
     return Math.min(2, Math.max(0.85, width / 1280));
   }
 
-  function holdRainDrop(drop) {
-    drop.updateRaindrop = () => {};
-    Object.defineProperty(drop, "mergeDistance", {
-      get: () => -1e5,
-      configurable: true
-    });
+  function glassBrushRadius() {
+    return 42 * rainParamScale();
   }
 
-  function spawnHeldRainDrop(x, y, size, expiresAt) {
-    if (!rainEngine) return null;
-    const drop = rainEngine.simulator.spawner.spawn(rainVector(x, y), size, 1);
-    holdRainDrop(drop);
-    rainEngine.simulator.add(drop);
-    if (expiresAt) {
-      rainDrawnDrops.push({ drop, expiresAt });
-      while (rainDrawnDrops.length > 320) {
-        const oldest = rainDrawnDrops.shift();
-        oldest.drop.destroied = true;
-      }
+  function queueGlassWipe(x, y, radius) {
+    glassWipeQueue.push({ x, y, radius });
+    if (glassWipeQueue.length > 96) {
+      glassWipeQueue.splice(0, glassWipeQueue.length - 96);
     }
-    return drop;
   }
 
-  function updateDrawnRainDrops(now) {
-    if (rainDrawnDrops.length === 0) return;
-    const remaining = [];
-    for (const entry of rainDrawnDrops) {
-      if (now >= entry.expiresAt) {
-        entry.drop.destroied = true;
-      } else {
-        remaining.push(entry);
+  function getGlassBrushTexture(renderer) {
+    if (glassBrushTexture) return glassBrushTexture;
+    const TextureClass = renderer.originalBackground && renderer.originalBackground.constructor;
+    if (!TextureClass) return null;
+    const brush = document.createElement("canvas");
+    brush.width = 64;
+    brush.height = 64;
+    const context = brush.getContext("2d");
+    if (!context) return null;
+    const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gradient.addColorStop(0, "rgba(255, 255, 255, 1)");
+    gradient.addColorStop(0.55, "rgba(255, 255, 255, 1)");
+    gradient.addColorStop(1, "rgba(255, 255, 255, 0)");
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 64, 64);
+    try {
+      const texture = new TextureClass(64, 64);
+      texture.setData(brush);
+      const gl = renderer.renderer && renderer.renderer.gl;
+      if (gl) texture.wrapMode = gl.CLAMP_TO_EDGE;
+      if (typeof texture.updateParameters === "function") texture.updateParameters();
+      glassBrushTexture = texture;
+    } catch (error) {
+      glassBrushTexture = null;
+    }
+    return glassBrushTexture;
+  }
+
+  // Wipe fog and condensation directly under the pointer instead of spawning
+  // a large held raindrop that has to fall away before the glass clears.
+  function flushGlassWipes() {
+    if (glassWipeQueue.length === 0) return;
+    const stamps = glassWipeQueue;
+    glassWipeQueue = [];
+    if (!rainEngine || !rainEngineReady || rainFallback) return;
+    const surface = rainEngine.renderer;
+    const renderer = surface && surface.renderer;
+    if (!surface || !renderer || !surface.mesh || !surface.matrlErase
+      || !surface.dropletTexture || !surface.mistTexture) {
+      return;
+    }
+    const brush = getGlassBrushTexture(surface);
+    if (!brush) return;
+
+    const previousTarget = renderer.target;
+    const material = surface.matrlErase;
+    try {
+      material.texture = brush;
+      material.eraserSize = [0.03, 0.97];
+      const targets = [surface.dropletTexture];
+      if (rainEngine.options.mist) targets.push(surface.mistTexture);
+      const transform = new Float32Array(16);
+      for (const target of targets) {
+        renderer.setRenderTarget(target);
+        for (const stamp of stamps) {
+          const diameter = stamp.radius * 2;
+          transform.fill(0);
+          transform[0] = diameter;
+          transform[5] = diameter;
+          transform[10] = 1;
+          transform[15] = 1;
+          transform[12] = stamp.x;
+          transform[13] = stamp.y;
+          renderer.drawMesh(surface.mesh, transform, material);
+        }
+      }
+    } catch (error) {
+      glassBrushTexture = null;
+    } finally {
+      try {
+        renderer.setRenderTarget(previousTarget);
+      } catch (error) {
+        // Ignore cleanup failures; the next frame resets the render target.
       }
     }
-    rainDrawnDrops = remaining;
   }
 
   function startGlassStroke(event) {
     if (glassStroke || !canStartGlassStroke(event)) return;
     const point = rainWorldPoint(event.clientX, event.clientY);
-    const size = 42 * rainParamScale();
-    const drop = spawnHeldRainDrop(point.x, point.y, size, 0);
-    if (!drop) return;
-    glassStroke = { id: event.pointerId, drop, x: point.x, y: point.y, size };
+    const radius = glassBrushRadius();
+    glassStroke = { id: event.pointerId, x: point.x, y: point.y, radius };
+    queueGlassWipe(point.x, point.y, radius);
     elements.body.classList.add("is-drawing-glass");
     event.preventDefault();
   }
@@ -2502,66 +2544,36 @@
     const distance = Math.hypot(dx, dy);
     if (distance < 0.5) return;
 
-    if (glassStroke.drop && !glassStroke.drop.destroied) {
-      glassStroke.drop.pos.x = point.x;
-      glassStroke.drop.pos.y = point.y;
-    }
-
-    const spacing = Math.max(3, glassStroke.size * 0.24);
-    const count = Math.min(30, Math.floor(distance / spacing));
-    const now = performance.now();
+    const spacing = Math.max(4, glassStroke.radius * 0.45);
+    const count = Math.max(1, Math.min(24, Math.floor(distance / spacing)));
     for (let i = 1; i <= count; i += 1) {
-      const t = i / (count + 1);
-      spawnHeldRainDrop(
+      const t = i / count;
+      queueGlassWipe(
         glassStroke.x + dx * t,
         glassStroke.y + dy * t,
-        glassStroke.size * 0.9,
-        now + 1600
+        glassStroke.radius
       );
     }
-
     glassStroke.x = point.x;
     glassStroke.y = point.y;
     event.preventDefault();
   }
 
-  function endGlassStroke(release) {
+  function endGlassStroke() {
     if (!glassStroke) return;
-    const drop = glassStroke.drop;
     glassStroke = null;
     elements.body.classList.remove("is-drawing-glass");
-    if (!drop) return;
-
-    if (release && rainEngineReady && !rainFallback && !drop.destroied) {
-      try {
-        delete drop.updateRaindrop;
-        delete drop.mergeDistance;
-        if (drop.velocity) {
-          drop.velocity.x = 0;
-          drop.velocity.y = -140 * rainParamScale();
-        }
-        rainDrawnDrops.push({ drop, expiresAt: performance.now() + 4200 });
-        while (rainDrawnDrops.length > 320) {
-          const oldest = rainDrawnDrops.shift();
-          oldest.drop.destroied = true;
-        }
-        return;
-      } catch (error) {
-        // Fall through and remove the stroke drop safely.
-      }
-    }
-    drop.destroied = true;
   }
 
   function finishGlassStrokeFromEvent(event) {
     if (glassStroke && event.pointerId === glassStroke.id) {
-      endGlassStroke(true);
+      endGlassStroke();
     }
   }
 
   function cancelGlassStrokeFromEvent(event) {
     if (glassStroke && event.pointerId === glassStroke.id) {
-      endGlassStroke(false);
+      endGlassStroke();
     }
   }
 
