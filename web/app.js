@@ -28,6 +28,28 @@
     }
   };
 
+  // Curated background views, ordered from outside scenes through windows to interiors.
+  const bundledBackgrounds = [
+    { file: "neighborhood-dusk.webp", label: "Neighborhood at dusk" },
+    { file: "rainy-shops.webp", label: "Rainy shops" },
+    { file: "lantern-house.webp", label: "Lantern-lit house" },
+    { file: "cozy-house.webp", label: "Cozy house at night" },
+    { file: "foggy-forest.webp", label: "Foggy forest" },
+    { file: "misty-pines.webp", label: "Misty pines" },
+    { file: "stormy-sea.webp", label: "Stormy sea" },
+    { file: "pale-ocean.webp", label: "Pale ocean" },
+    { file: "lakeside-farmhouse.webp", label: "Lakeside farmhouse" },
+    { file: "cabin-lake.webp", label: "Cabin by the lake" },
+    { file: "rain-bokeh.webp", label: "Rain bokeh" },
+    { file: "cafe-rain.webp", label: "Café window" },
+    { file: "cafe-books.webp", label: "Café books" },
+    { file: "train-field.webp", label: "Train window fields" },
+    { file: "train-mountains.webp", label: "Train window mountains" },
+    { file: "desk-window.webp", label: "Desk by the city window" },
+    { file: "desk-lamp.webp", label: "Warm desk lamp" },
+    { file: "library-fireplace.webp", label: "Library fireplace" }
+  ];
+
   const ambientSounds = {
     off: {
       label: "Off",
@@ -515,6 +537,13 @@
     setAmbientSelection(normalisedAmbientSounds.length ? normalisedAmbientSounds : legacyAmbientSounds, nextState);
     nextState.settings.ambientVolume = boundedInteger(nextState.settings.ambientVolume, 0, 100, defaults.settings.ambientVolume);
     nextState.settings.ambientSoundVolumes = normaliseAmbientSoundVolumes(nextState.settings.ambientSoundVolumes);
+    const bundledPaths = new Set(bundledBackgrounds.map(({ file }) => `assets/Images/${file}`));
+    const savedBackground = nextState.settings.backgroundImage;
+    if (savedBackground && savedBackground !== "none"
+      && !savedBackground.startsWith("data:") && !bundledPaths.has(savedBackground)) {
+      // Remove references to bundled photos from older releases.
+      nextState.settings.backgroundImage = "none";
+    }
 
     if (!Number.isFinite(Number(nextState.currentDuration)) || Number(nextState.currentDuration) <= 0) {
       nextState.currentDuration = durationFor(nextState.mode, nextState.settings);
@@ -1803,22 +1832,6 @@
   function renderAppearanceGrid() {
     if (!elements.webAppearanceGrid) return;
 
-    const images = [
-      "1851182.webp",
-      "piqsels.com-id-scjko.webp",
-      "piqsels.com-id-sqfso.webp",
-      "wallhaven-28y6lg_3840x2160.webp",
-      "wallhaven-9m1358_3840x2160.webp",
-      "wallhaven-eo8evl_3840x2160.webp",
-      "wallhaven-eovv3r_3840x2160.webp",
-      "wallhaven-gjk3xq_3840x2160.webp",
-      "wallhaven-n6dr1l_3840x2160.webp",
-      "wallhaven-n6pjmx_3840x2160.webp",
-      "wallhaven-nkd1ed_3840x2160.webp",
-      "wallhaven-p8816j_3840x2160.webp",
-      "wallhaven-q66kx5_3840x2160.webp"
-    ];
-
     const fragment = document.createDocumentFragment();
     const currentBg = state.settings.backgroundImage || "none";
 
@@ -1832,13 +1845,14 @@
     noneOption.addEventListener("click", () => setBackground("none"));
     fragment.appendChild(noneOption);
 
-    images.forEach((name) => {
-      const path = `assets/Images/${name}`;
+    bundledBackgrounds.forEach(({ file, label }) => {
+      const path = `assets/Images/${file}`;
       const option = document.createElement("button");
       option.type = "button";
       option.className = "web-appearance-option";
       option.style.backgroundImage = `url(${path})`;
-      option.setAttribute("aria-label", `Background ${name}`);
+      option.setAttribute("aria-label", `Background: ${label}`);
+      option.title = label;
       if (currentBg === path) {
         option.classList.add("is-active");
       }
