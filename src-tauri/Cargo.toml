@@ -5,10 +5,6 @@ description = "A quiet interval timer for focused work sessions and intentional 
 authors = ["Toufik Bens"]
 edition = "2021"
 
-[lib]
-name = "undistracted_timer_lib"
-crate-type = ["rlib"]
-
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

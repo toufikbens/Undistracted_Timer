@@ -1,3 +1,5 @@
 fn main() {
-    undistracted_timer_lib::run()
+    tauri::Builder::default()
+        .run(tauri::generate_context!())
+        .expect("error while running Undistracted Timer");
 }
