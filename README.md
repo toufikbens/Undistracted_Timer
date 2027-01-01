@@ -53,7 +53,7 @@ npm run desktop:release
 
 ## Credits
 
-- Rain-on-glass simulation: [RaindropFX](https://github.com/SardineFish/raindrop-fx) by SardineFish, MIT License. The bundled build and license are in `web/vendor/`.
+- Rain-on-glass simulation: [RaindropFX](https://github.com/SardineFish/raindrop-fx) by SardineFish, MIT License. The bundled build and license are in `web/vendor/`. The bundle includes a small patch so a zero background blur copies the sharp background instead of leaving it black.
 - Background photos: curated from [Pexels](https://www.pexels.com/license/). Individual photo sources are listed in `web/assets/Images/CREDITS.md`.
 
 ## Live Site
