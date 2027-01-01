@@ -1251,21 +1251,6 @@ body.ambient-open {
   box-shadow: 0 0 0 3px var(--accent-soft), 0 6px 18px rgba(0, 0, 0, 0.2);
 }
 
-.web-appearance-option--builtin {
-  display: grid;
-  place-items: center;
-  background: linear-gradient(155deg, #213943 0%, #12242d 52%, #0b181f 100%);
-}
-
-.web-appearance-option--builtin::after {
-  content: "Plain glass";
-  color: var(--text);
-  font-size: 0.78rem;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
-}
-
 .web-appearance-option--upload {
   display: grid;
   place-items: center;

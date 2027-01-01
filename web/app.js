@@ -82,6 +82,8 @@
     }
   };
 
+  const DEFAULT_BACKGROUND = "assets/Images/neighborhood-dusk.webp";
+
   // The default state is also the shape of the saved data we expect.
   // Durations are stored in seconds; settings are stored in minutes.
   const defaults = {
@@ -106,7 +108,7 @@
       ambientSounds: [],
       ambientVolume: 42,
       ambientSoundVolumes: {},
-      backgroundImage: "none",
+      backgroundImage: DEFAULT_BACKGROUND,
       customImages: [],
       glassOpacity: 72,
       glassBlur: 14
@@ -539,10 +541,10 @@
     nextState.settings.ambientSoundVolumes = normaliseAmbientSoundVolumes(nextState.settings.ambientSoundVolumes);
     const bundledPaths = new Set(bundledBackgrounds.map(({ file }) => `assets/Images/${file}`));
     const savedBackground = nextState.settings.backgroundImage;
-    if (savedBackground && savedBackground !== "none"
-      && !savedBackground.startsWith("data:") && !bundledPaths.has(savedBackground)) {
-      // Remove references to bundled photos from older releases.
-      nextState.settings.backgroundImage = "none";
+    if (!savedBackground || savedBackground === "none"
+      || (!savedBackground.startsWith("data:") && !bundledPaths.has(savedBackground))) {
+      // Plain glass was removed; migrate empty or older bundled backgrounds to the default photo.
+      nextState.settings.backgroundImage = DEFAULT_BACKGROUND;
     }
 
     if (!Number.isFinite(Number(nextState.currentDuration)) || Number(nextState.currentDuration) <= 0) {
@@ -1833,17 +1835,7 @@
     if (!elements.webAppearanceGrid) return;
 
     const fragment = document.createDocumentFragment();
-    const currentBg = state.settings.backgroundImage || "none";
-
-    const noneOption = document.createElement("button");
-    noneOption.type = "button";
-    noneOption.className = "web-appearance-option web-appearance-option--builtin";
-    noneOption.setAttribute("aria-label", "Plain glass, no background image");
-    if (currentBg === "none") {
-      noneOption.classList.add("is-active");
-    }
-    noneOption.addEventListener("click", () => setBackground("none"));
-    fragment.appendChild(noneOption);
+    const currentBg = state.settings.backgroundImage || DEFAULT_BACKGROUND;
 
     bundledBackgrounds.forEach(({ file, label }) => {
       const path = `assets/Images/${file}`;
@@ -1901,7 +1893,7 @@
     const customImages = state.settings.customImages || [];
     const removed = customImages.splice(index, 1)[0];
     if (state.settings.backgroundImage === removed) {
-      state.settings.backgroundImage = "none";
+      state.settings.backgroundImage = DEFAULT_BACKGROUND;
     }
     saveState();
     applyBackground();
@@ -1970,8 +1962,7 @@
   }
 
   function applyBackground() {
-    const isWeb = document.documentElement.dataset.runtime === "web";
-    const bg = isWeb ? state.settings.backgroundImage : "none";
+    const bg = state.settings.backgroundImage || DEFAULT_BACKGROUND;
     const hasView = Boolean(bg && bg !== "none");
     if (hasView) {
       document.documentElement.style.setProperty("--web-bg-image", `url(${bg})`);
