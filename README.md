@@ -52,7 +52,7 @@ npm run desktop:release
 
 ## Credits
 
-- Rain-on-glass footage: [Nikita Belokhonov on Pexels](https://www.pexels.com/video/close-up-view-of-raindrops-on-a-glass-window-6042260/), used under the Pexels License and processed into separate highlight and shadow layers.
+- Rain-on-glass footage: supplied by the project author and processed into separate highlight and shadow layers.
 
 ## Live Site
 

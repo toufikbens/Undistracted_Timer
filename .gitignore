@@ -7,3 +7,6 @@ node_modules/
 dist/
 src-tauri/target/
 src-tauri/gen/*
+
+# Raw source footage; processed into rain-layer-*.mp4
+web/assets/rain_video.mp4
