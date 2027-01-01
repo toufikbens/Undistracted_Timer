@@ -11,11 +11,11 @@ The shared web app lives in `web/`. The macOS desktop wrapper lives in
 
 Desktop (browser):
 
-![Undistracted Timer in the browser](web/assets/pomodoro_browser.png)
+![Undistracted Timer in the browser](web/assets/pomodoro_browser.webp)
 
 Mobile:
 
-<img src="web/assets/pomodoro_phone.png" alt="Undistracted Timer on a phone" width="260">
+<img src="web/assets/pomodoro_phone.webp" alt="Undistracted Timer on a phone" width="260">
 
 ## Features
 
