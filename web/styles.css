@@ -127,7 +127,10 @@ a {
   z-index: 0;
   inset: 0;
   overflow: hidden;
-  background: var(--scene-base);
+  background-image: var(--web-bg-image, none), var(--scene-base);
+  background-repeat: no-repeat;
+  background-size: cover, cover;
+  background-position: center, center;
   pointer-events: none;
   isolation: isolate;
 }
@@ -135,12 +138,22 @@ a {
 .scene-view,
 .scene-fog-view {
   position: absolute;
-  inset: -4%;
   background-image: var(--web-bg-image, none), var(--scene-base);
   background-repeat: no-repeat;
   background-size: cover, cover;
   background-position: center, center;
   transform: translateZ(0);
+}
+
+/* Keep the clean view at the exact framing used by the WebGL canvas. The
+   matching image on .window-scene fills any blurred edge pixels instead of
+   scaling the photo up to hide them. */
+.scene-view {
+  inset: 0;
+}
+
+.scene-fog-view {
+  inset: -4%;
 }
 
 /* Clean glass shows the chosen view with the same Glass blur applied. */
