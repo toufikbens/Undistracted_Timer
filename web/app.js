@@ -1625,19 +1625,24 @@
     });
 
     renderCycleDots();
+    // A natural long break wraps completedInCycle back to zero. Show the
+    // completed cycle count during that break instead of 0 / N.
+    const cycleCompleted = state.mode === "long" && state.completedInCycle === 0
+      ? state.settings.longEvery
+      : state.completedInCycle;
     Array.from(elements.cycleRow.children).forEach((dot, index) => {
-      dot.classList.toggle("is-done", index < state.completedInCycle);
-      dot.classList.toggle("is-current", index === state.completedInCycle);
+      dot.classList.toggle("is-done", index < cycleCompleted);
+      dot.classList.toggle("is-current", index === cycleCompleted);
     });
 
     const cyclePercent = state.settings.longEvery > 0
-      ? Math.min(100, (state.completedInCycle / state.settings.longEvery) * 100)
+      ? Math.min(100, (cycleCompleted / state.settings.longEvery) * 100)
       : 0;
     if (elements.cycleProgressFill) {
       elements.cycleProgressFill.style.width = `${cyclePercent}%`;
     }
     if (elements.cycleProgressText) {
-      elements.cycleProgressText.textContent = `${state.completedInCycle} / ${state.settings.longEvery} sessions`;
+      elements.cycleProgressText.textContent = `${cycleCompleted} / ${state.settings.longEvery} sessions`;
     }
 
     elements.todayMetric.textContent = pluralise(state.todayFocusSessions, "focus session");
