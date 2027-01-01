@@ -119,7 +119,9 @@
   const AMBIENT_LOOP_EDGE_GUARD_SECONDS = 3;
   const AMBIENT_LOOP_POLL_MS = 120;
   const COMPLETION_GUARD_MS = 25;
-  const RAIN_MAX_PIXELS = 9000000;
+  const RAIN_MAX_PIXELS = 2200000;
+  const RAIN_TARGET_FPS = 30;
+  const RAIN_FRAME_MS = 1000 / RAIN_TARGET_FPS;
   const RAIN_MIST_TIME = 8;
   const RAIN_MIST_RGB = [0.06, 0.08, 0.095];
 
@@ -227,10 +229,10 @@
   function initialise() {
     applyRuntime();
     reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    initRainEngine();
     rollTodayIfNeeded();
     restoreRunningTimer();
     applyBackground();
+    initRainEngine();
     syncInputs();
     bindEvents();
     render();
@@ -2065,7 +2067,7 @@
     return { width, height, scale };
   }
 
-  function buildRainOptions(metrics) {
+  function buildRainOptions(metrics, backgroundSource) {
     const k = metrics.scale;
     const blurSteps = computeRainBlurSteps(currentGlassBlur);
     const mistAlpha = Math.min(1, 0.25 + currentFogDensity * 0.85);
@@ -2073,7 +2075,7 @@
       canvas: elements.rainCanvas,
       width: metrics.width,
       height: metrics.height,
-      background: getPlainRainBackground(),
+      background: backgroundSource || getPlainRainBackground(),
       spawnSize: [58 * k, 96 * k],
       spawnInterval: [0.14, 0.32],
       spawnLimit: 1500,
@@ -2135,9 +2137,18 @@
       const metrics = getRainCanvasMetrics();
       canvas.width = metrics.width;
       canvas.height = metrics.height;
-      const engine = new RaindropFXClass(buildRainOptions(metrics));
+      const plainBackground = getPlainRainBackground();
+      const initialBackground = rainBackgroundSource || plainBackground;
+      const engine = new RaindropFXClass(buildRainOptions(metrics, initialBackground));
       rainEngine = engine;
-      await engine.start();
+      try {
+        await engine.start();
+      } catch (startError) {
+        if (initialBackground === plainBackground) throw startError;
+        // A broken custom background must not take down the whole simulation.
+        engine.options.background = plainBackground;
+        await engine.start();
+      }
       // RaindropFX's own loop is replaced by our controller so Clean can pause
       // the simulation without reloading textures or losing the drop state.
       engine.stop();
@@ -2146,7 +2157,7 @@
       // Warm the simulation for a couple of seconds so the glass starts with
       // established drops and condensation instead of an empty pane.
       rainClock = 0;
-      for (let i = 0; i < 120; i += 1) {
+      for (let i = 0; i < 90; i += 1) {
         rainClock += 1 / 30;
         engine.update({ dt: 1 / 30, total: rainClock });
       }
@@ -2160,7 +2171,13 @@
       }
       rainEngineReady = true;
       rainLastFrame = 0;
-      queueRainBackground(rainBackgroundSource || getPlainRainBackground());
+      if (rainBackgroundQueued !== null && rainBackgroundQueued !== engine.options.background) {
+        const queuedSource = rainBackgroundQueued;
+        rainBackgroundQueued = null;
+        queueRainBackground(queuedSource);
+      } else {
+        rainBackgroundQueued = null;
+      }
       applyGlass();
     } catch (error) {
       console.warn("RaindropFX could not start; using the static glass fallback.", error);
@@ -2274,11 +2291,19 @@
     rainLoopHandle = null;
     if (!rainShouldAnimate() || !rainEngine) return;
 
-    if (!rainLastFrame) rainLastFrame = now;
-    let dt = (now - rainLastFrame) / 1000;
+    if (!rainLastFrame) rainLastFrame = now - RAIN_FRAME_MS;
+    const elapsed = now - rainLastFrame;
+    // Cap the workload at 30fps even on 60/120Hz displays. Simulation and rain
+    // still read as fluid while using a fraction of the GPU time.
+    if (elapsed < RAIN_FRAME_MS - 2) {
+      rainLoopHandle = window.requestAnimationFrame(stepRainEngine);
+      return;
+    }
+
     rainLastFrame = now;
-    if (!Number.isFinite(dt) || dt <= 0) dt = 1 / 60;
-    dt = Math.min(dt, 0.05);
+    let dt = elapsed / 1000;
+    if (!Number.isFinite(dt) || dt <= 0) dt = 1 / RAIN_TARGET_FPS;
+    dt = Math.min(Math.max(dt, 1 / 120), 0.05);
     rainClock += dt;
 
     updateDrawnRainDrops(now);

@@ -496,14 +496,12 @@ h1 {
   inset: 6.5%;
   border: 1px solid rgba(233, 248, 248, 0.09);
   border-radius: 50%;
-  background: radial-gradient(circle at 46% 36%, rgba(228, 245, 246, 0.13) 0%, rgba(115, 148, 156, 0.07) 38%, rgba(7, 18, 24, 0.22) 100%);
+  background: radial-gradient(circle at 46% 36%, rgba(228, 245, 246, 0.11) 0%, rgba(80, 112, 120, 0.08) 38%, rgba(7, 18, 24, 0.34) 100%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -24px 48px rgba(3, 12, 17, 0.22),
+    inset 0 -24px 48px rgba(3, 12, 17, 0.24),
     0 26px 60px rgba(0, 0, 0, 0.22),
     0 0 0 10px rgba(224, 242, 243, 0.025);
-  -webkit-backdrop-filter: blur(6px) saturate(110%);
-  backdrop-filter: blur(6px) saturate(110%);
   pointer-events: none;
 }
 
@@ -710,9 +708,7 @@ h1 {
   overflow-y: auto;
   padding: 18px 22px 22px;
   border-left: 1px solid rgba(226, 243, 244, 0.075);
-  background: linear-gradient(180deg, rgba(7, 18, 24, 0.24) 0%, rgba(7, 18, 24, 0.12) 100%);
-  -webkit-backdrop-filter: blur(3px) saturate(108%);
-  backdrop-filter: blur(3px) saturate(108%);
+  background: linear-gradient(180deg, rgba(7, 18, 24, 0.44) 0%, rgba(7, 18, 24, 0.28) 100%);
   scrollbar-width: thin;
   scrollbar-color: rgba(225, 243, 244, 0.16) transparent;
 }
@@ -938,9 +934,7 @@ h1 {
   place-items: center;
   align-content: center;
   padding: 16px;
-  background: rgba(3, 10, 14, 0.55);
-  -webkit-backdrop-filter: blur(4px) saturate(0.95);
-  backdrop-filter: blur(4px) saturate(0.95);
+  background: rgba(3, 10, 14, 0.68);
   overflow-y: auto;
   animation: overlay-in 0.18s ease both;
 }
@@ -1393,8 +1387,6 @@ body.glass-is-clean .ring-wrap::before {
   border-color: rgba(236, 250, 250, 0.16);
   background: transparent;
   box-shadow: 0 0 0 10px rgba(224, 242, 243, 0.035);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 body.glass-is-clean .brand,
@@ -1418,9 +1410,7 @@ body.has-rain-layer .status-pill,
 body.glass-is-clean .mode-tabs,
 body.has-rain-layer .mode-tabs {
   border-color: rgba(226, 244, 245, 0.22);
-  background: rgba(7, 17, 22, 0.42);
-  -webkit-backdrop-filter: blur(12px) saturate(112%);
-  backdrop-filter: blur(12px) saturate(112%);
+  background: rgba(7, 17, 22, 0.58);
 }
 
 body.glass-is-clean .glass-clean-button.is-active,
@@ -1819,8 +1809,6 @@ html[data-runtime="tauri"] h1 {
     overflow: visible;
     overscroll-behavior: auto;
     padding: 20px 18px 28px;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 
   /* Compact header actions: icons only, accessible names come from aria-label. */
