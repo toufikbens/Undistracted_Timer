@@ -93,7 +93,8 @@ button {
 }
 
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+a:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
@@ -343,6 +344,7 @@ h1 {
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
+  text-decoration: none;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
 }
@@ -375,6 +377,11 @@ h1 {
   stroke-linecap: round;
   stroke-linejoin: round;
   opacity: 0.86;
+}
+
+.button-icon--fill {
+  fill: currentColor;
+  stroke: none;
 }
 
 .status-pill {
@@ -1343,6 +1350,15 @@ body.ambient-open {
   gap: 10px;
 }
 
+.source-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  text-decoration: none;
+}
+
 /* --------------------------------------------------------------------------
    Mode and running states
    -------------------------------------------------------------------------- */
@@ -1749,7 +1765,7 @@ html[data-runtime="tauri"] h1 {
 
 /* Small desktop windows: collapse the secondary header actions to icons so
    the brand and the Clean control both fit on one line. */
-@media (min-width: 861px) and (max-width: 960px) {
+@media (min-width: 861px) and (max-width: 1080px) {
   .web-only span {
     display: none;
   }
@@ -1925,6 +1941,13 @@ html[data-runtime="tauri"] h1 {
 
   .utility-button.ambient-toggle {
     width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  /* Keep the phone header compact; Settings carries the repository link. */
+  html[data-runtime="web"] .github-button {
+    display: none;
   }
 }
 
