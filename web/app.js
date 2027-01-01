@@ -2139,7 +2139,37 @@
       canvas.height = metrics.height;
       const plainBackground = getPlainRainBackground();
       const initialBackground = rainBackgroundSource || plainBackground;
-      const engine = new RaindropFXClass(buildRainOptions(metrics, initialBackground));
+      // RaindropFX asks for a default WebGL2 context (antialiased, alpha,
+      // high-power). An opaque, non-antialiased low-power context renders the
+      // same scene with far less GPU work and avoids Safari canvas-alpha issues.
+      const originalGetContext = canvas.getContext;
+      canvas.getContext = function (type, ...args) {
+        if (type === "webgl2") {
+          const gl = originalGetContext.call(canvas, type, {
+            alpha: false,
+            antialias: false,
+            depth: false,
+            stencil: false,
+            premultipliedAlpha: true,
+            preserveDrawingBuffer: false,
+            powerPreference: "low-power"
+          });
+          // Some Safari versions only make the half-float mist target
+          // renderable once both extensions are explicitly enabled.
+          if (gl) {
+            gl.getExtension("EXT_color_buffer_float");
+            gl.getExtension("EXT_color_buffer_half_float");
+          }
+          return gl;
+        }
+        return originalGetContext.apply(canvas, [type, ...args]);
+      };
+      let engine;
+      try {
+        engine = new RaindropFXClass(buildRainOptions(metrics, initialBackground));
+      } finally {
+        delete canvas.getContext;
+      }
       rainEngine = engine;
       try {
         await engine.start();
