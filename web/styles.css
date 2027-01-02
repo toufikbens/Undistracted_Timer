@@ -1800,6 +1800,10 @@ html[data-runtime="tauri"] .traffic-lights {
     display: none;
   }
 
+  .brand > div {
+    display: none;
+  }
+
   .timer-layout,
   html[data-runtime] .timer-layout {
     grid-template-columns: 1fr;
