@@ -252,7 +252,40 @@
     if (isTauri) {
       document.querySelector(".traffic-lights")?.remove();
       bindTauriWindowDrag();
+      bindTauriExternalLinks();
     }
+  }
+
+  function bindTauriExternalLinks() {
+    if (document.documentElement.dataset.externalLinksBound === "true") {
+      return;
+    }
+    document.documentElement.dataset.externalLinksBound = "true";
+    document.addEventListener("click", (event) => {
+      if (event.defaultPrevented) return;
+      const link = event.target instanceof Element
+        ? event.target.closest("a[href]")
+        : null;
+      if (!link) return;
+      const href = link.href;
+      if (!/^https?:\/\//i.test(href)) return;
+      event.preventDefault();
+
+      try {
+        const core = window.__TAURI__?.core;
+        const internals = window.__TAURI_INTERNALS__;
+        const result = core && typeof core.invoke === "function"
+          ? core.invoke("open_external", { url: href })
+          : internals && typeof internals.invoke === "function"
+            ? internals.invoke("open_external", { url: href })
+            : null;
+        if (result && typeof result.catch === "function") {
+          result.catch(() => {});
+        }
+      } catch {
+        // Ignore failures; the external URL is only opened in the desktop runtime.
+      }
+    });
   }
 
   function bindTauriWindowDrag() {
