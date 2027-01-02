@@ -58,27 +58,33 @@
     lightRain: {
       label: "Light rain",
       tone: "Soft rain",
-      src: "assets/Light rain 1.mp3"
+      src: "assets/Light rain 1.mp3",
+      modulate: true,
+      modulationRange: [0.58, 1]
     },
     heavyRain: {
       label: "Heavy rain",
       tone: "Dense rain",
-      src: "assets/Heavy rain 1.mp3"
+      src: "assets/Heavy rain 1.mp3",
+      modulate: true,
+      modulationRange: [0.54, 1]
     },
     epicStorm: {
       label: "Epic storm",
       tone: "Rolling storm",
-      src: "assets/Epic-storm.mp3"
-    },
-    piano: {
-      label: "Piano",
-      tone: "Gentle keys",
-      src: "assets/piano1.mp3"
+      src: "assets/Epic-storm.mp3",
+      modulate: true,
+      modulationRange: [0.48, 1]
     },
     fireplace: {
       label: "Fireplace",
       tone: "Warm crackle",
       src: "assets/Fireplace.mp3"
+    },
+    piano: {
+      label: "Piano",
+      tone: "Gentle keys",
+      src: "assets/piano1.mp3"
     }
   };
 
@@ -118,6 +124,7 @@
   const AMBIENT_CROSSFADE_SECONDS = 8;
   const AMBIENT_LOOP_EDGE_GUARD_SECONDS = 3;
   const AMBIENT_LOOP_POLL_MS = 120;
+  const AMBIENT_MODULATION_POLL_MS = 100;
   const COMPLETION_GUARD_MS = 25;
   const RAIN_MAX_PIXELS = 2200000;
   const RAIN_TARGET_FPS = 30;
@@ -1138,7 +1145,8 @@
     track.isPending = true;
     activePlayer.loop = false;
     activePlayer.currentTime = 0;
-    activePlayer.volume = targetAmbientVolume(soundKey);
+    resetAmbientModulation(track);
+    activePlayer.volume = currentAmbientTrackVolume(track);
 
     try {
       await activePlayer.play();
@@ -1151,6 +1159,7 @@
 
       track.isPlaying = true;
       startAmbientLoopMonitor(track);
+      startAmbientModulation(track);
       return true;
     } catch {
       track.isPlaying = false;
@@ -1177,8 +1186,10 @@
 
     window.clearInterval(track.loopHandle);
     window.clearInterval(track.fadeHandle);
+    window.clearInterval(track.modulationHandle);
     track.loopHandle = null;
     track.fadeHandle = null;
+    track.modulationHandle = null;
     track.playToken += 1;
     track.isPlaying = false;
     track.isPending = false;
@@ -1216,6 +1227,7 @@
   }
 
   function createAmbientTrack(soundKey, src) {
+    const sound = ambientSounds[soundKey];
     const track = {
       soundKey,
       players: [],
@@ -1223,6 +1235,8 @@
       lastStartTime: 0,
       loopHandle: null,
       fadeHandle: null,
+      modulationHandle: null,
+      modulation: sound && sound.modulate ? createAmbientModulation() : null,
       isPlaying: false,
       isPending: false,
       isCrossfading: false,
@@ -1330,7 +1344,7 @@
       const progress = Math.min(1, elapsed / fadeSeconds);
       const fadeOut = Math.cos(progress * Math.PI * 0.5);
       const fadeIn = Math.sin(progress * Math.PI * 0.5);
-      const targetVolume = targetAmbientVolume(track.soundKey);
+      const targetVolume = currentAmbientTrackVolume(track);
 
       fromPlayer.volume = targetVolume * fadeOut;
       toPlayer.volume = targetVolume * fadeIn;
@@ -1341,7 +1355,7 @@
         fromPlayer.pause();
         fromPlayer.currentTime = 0;
         fromPlayer.volume = 0;
-        toPlayer.volume = targetVolume;
+        toPlayer.volume = currentAmbientTrackVolume(track);
         track.activeIndex = nextIndex;
         track.isCrossfading = false;
       }
@@ -1405,12 +1419,54 @@
   }
 
   function applyAmbientTrackVolume(track) {
-    const targetVolume = targetAmbientVolume(track.soundKey);
+    const targetVolume = currentAmbientTrackVolume(track);
     track.players.forEach((player, index) => {
       if (!player.paused && !track.isCrossfading) {
         player.volume = index === track.activeIndex ? targetVolume : 0;
       }
     });
+  }
+
+  function createAmbientModulation() {
+    return {
+      periodA: 5.5 + Math.random() * 5.5,
+      periodB: 2.2 + Math.random() * 2.3,
+      phaseA: Math.random() * Math.PI * 2,
+      phaseB: Math.random() * Math.PI * 2,
+      startedAt: window.performance.now()
+    };
+  }
+
+  function resetAmbientModulation(track) {
+    if (!track.modulation) return;
+    track.modulation = createAmbientModulation();
+  }
+
+  function startAmbientModulation(track) {
+    if (!track.modulation || track.modulationHandle !== null) return;
+    track.modulationHandle = window.setInterval(() => {
+      if (track.isPlaying) {
+        applyAmbientTrackVolume(track);
+      }
+    }, AMBIENT_MODULATION_POLL_MS);
+  }
+
+  function ambientModulationMultiplier(track) {
+    const sound = ambientSounds[track.soundKey];
+    if (!track.modulation || !sound || !sound.modulate) {
+      return 1;
+    }
+    const elapsed = (window.performance.now() - track.modulation.startedAt) / 1000;
+    const slow = Math.sin((elapsed / track.modulation.periodA) * Math.PI * 2 + track.modulation.phaseA);
+    const fast = Math.sin((elapsed / track.modulation.periodB) * Math.PI * 2 + track.modulation.phaseB);
+    const wave = 0.8 * slow + 0.2 * fast;
+    const [min, max] = sound.modulationRange || [0.55, 1];
+    const normalized = Math.min(1, Math.max(0, (wave + 1) / 2));
+    return min + (max - min) * normalized;
+  }
+
+  function currentAmbientTrackVolume(track) {
+    return targetAmbientVolume(track.soundKey) * ambientModulationMultiplier(track);
   }
 
   function ambientTracks() {
