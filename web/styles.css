@@ -342,14 +342,14 @@ h1 {
   align-items: center;
   justify-self: end;
   justify-content: end;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   flex-wrap: wrap;
 }
 
 .theme-button {
   min-height: 36px;
-  padding: 0 13px;
+  padding: 0 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
