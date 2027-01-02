@@ -1,4 +1,7 @@
-# Undistracted Timer
+<h1 align="center">
+  <img src="src-tauri/icons/128x128.png" alt="Undistracted Timer logo" width="40" height="40" valign="middle">
+  The Undistracted Timer
+</h1>
 
 A quiet interval timer for focused work sessions, intentional breaks, and
 gentle ambient sound. Runs in any modern browser, with a native macOS desktop
