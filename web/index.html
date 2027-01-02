@@ -26,7 +26,7 @@
     </script>
 
     <!-- Main stylesheet -->
-    <link rel="stylesheet" href="styles.css?v=29">
+    <link rel="stylesheet" href="styles.css?v=30">
   </head>
   <body>
     <!-- Decorative rain-window scene: a live WebGL rain simulation runs over
@@ -88,11 +88,11 @@
             <span>GitHub</span>
           </a>
           <button class="theme-button glass-wipe-button" id="wipeGlassButton" type="button" aria-label="Wipe glass clean while keeping the rain" title="Wipe fog and drops while keeping the rain">
-            <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M12 3.5v8"/>
-              <path d="M9.5 5.5h5"/>
-              <path d="M4.5 11.5h15"/>
-              <path d="M6.75 11.5 8 16.5h8l1.25-5"/>
+            <svg class="button-icon button-icon--wiper" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path class="wiper-edge" d="M3.8 14.9 15.9 2.8"/>
+              <path d="M4.6 16 15.4 5.2 17.4 7.2 6.6 18Z"/>
+              <circle cx="12.4" cy="11.9" r="1.5"/>
+              <path class="wiper-handle" d="M12.4 11.9 19.7 19.2"/>
             </svg>
             <span>Wipe</span>
           </button>
