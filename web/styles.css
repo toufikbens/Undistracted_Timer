@@ -301,9 +301,20 @@ body.is-drawing-glass {
 /* App identity */
 .brand {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
   min-width: 0;
+}
+
+.brand-logo {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 9px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
 }
 
 .brand > div {
@@ -342,14 +353,14 @@ h1 {
   align-items: center;
   justify-self: end;
   justify-content: end;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
   flex-wrap: wrap;
 }
 
 .theme-button {
   min-height: 36px;
-  padding: 0 10px;
+  padding: 0 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
