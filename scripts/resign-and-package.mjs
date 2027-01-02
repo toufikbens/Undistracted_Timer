@@ -19,6 +19,8 @@ const DMG_DIR = join(RELEASE_DIR, "bundle/dmg");
 const DMG_NAME = `${APP_NAME}_${VERSION}_${ARCH_SUFFIX}.dmg`;
 const DIST_DIR = join(ROOT, "dist");
 const STAGING = "/tmp/undistracted-dmg-staging";
+const BACKGROUND = join(ROOT, "scripts/dmg-background.png");
+const VOLUME_ICON = join(ROOT, "src-tauri/icons/icon.icns");
 
 if (!existsSync(APP_PATH)) {
   console.error("App not found at", APP_PATH);
@@ -43,14 +45,23 @@ cpSync(APP_PATH, join(STAGING, `${APP_NAME}.app`), { recursive: true });
 console.log("Rebuilding DMG...");
 if (existsSync(join(DMG_DIR, DMG_NAME))) rmSync(join(DMG_DIR, DMG_NAME));
 
+if (!existsSync(BACKGROUND)) {
+  console.error("DMG background not found at", BACKGROUND);
+  process.exit(1);
+}
+
 execSync(
   `create-dmg` +
   ` --volname "${APP_NAME}"` +
+  ` --volicon "${VOLUME_ICON}"` +
+  ` --background "${BACKGROUND}"` +
   ` --window-pos 200 120` +
-  ` --window-size 540 380` +
-  ` --icon-size 120` +
-  ` --icon "${APP_NAME}.app" 140 190` +
-  ` --app-drop-link 400 190` +
+  ` --window-size 700 400` +
+  ` --icon-size 128` +
+  ` --text-size 13` +
+  ` --icon "${APP_NAME}.app" 235 190` +
+  ` --hide-extension "${APP_NAME}.app"` +
+  ` --app-drop-link 465 190` +
   ` --no-internet-enable` +
   ` "${join(DMG_DIR, DMG_NAME)}"` +
   ` "${STAGING}"`,
