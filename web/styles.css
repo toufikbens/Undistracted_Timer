@@ -1463,93 +1463,55 @@ body.has-rain-layer .cycle-progress-bar {
 }
 
 /* --------------------------------------------------------------------------
-   Web runtime: floating pane, dialogs instead of the side rail
+   Shared pane layout: both runtimes use the floating glass pane and dialogs
    -------------------------------------------------------------------------- */
 
 .web-only {
-  display: none;
+  display: inline-flex;
 }
 
-html[data-runtime="web"] {
+html[data-runtime] {
   --glass-blur: 14px;
   --surface-alpha: 0.12;
 }
 
-html[data-runtime="web"] .web-only {
-  display: inline-flex;
-}
-
-html[data-runtime="web"] .side-panel {
+html[data-runtime] .side-panel {
   display: none;
 }
 
-html[data-runtime="web"] .timer-layout {
+html[data-runtime] .timer-layout {
   grid-template-columns: minmax(0, 1fr);
   width: 100%;
   max-width: 620px;
   margin: 0 auto;
 }
 
-html[data-runtime="web"] .timer-stage {
+html[data-runtime] .timer-stage {
   min-height: auto;
 }
 
 /* --------------------------------------------------------------------------
-   Desktop runtime
+   Desktop runtime: keep native window controls, but match the web layout
    -------------------------------------------------------------------------- */
 
 html[data-runtime="tauri"] {
-  --page-padding-block: 0px;
-  --page-padding-inline: 0px;
-  --shell-max-height: 100vh;
+  --page-padding-block: 24px;
+  --page-padding-inline: 18px;
 }
 
 html[data-runtime="tauri"] body {
-  padding: 0;
-  overflow: hidden;
-  background: #08131a;
-}
-
-html[data-runtime="tauri"] .shell {
-  width: 100%;
-  height: 100vh;
-  height: 100svh;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
+  padding: 30px 18px 18px;
 }
 
 html[data-runtime="tauri"] .titlebar {
-  min-height: 64px;
-  grid-template-columns: 1fr auto;
-  gap: 14px;
-  padding: 10px 22px 10px 86px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-left: 112px;
   -webkit-user-select: none;
   user-select: none;
 }
 
 html[data-runtime="tauri"] .traffic-lights {
   display: none;
-}
-
-html[data-runtime="tauri"] .brand {
-  gap: 9px;
-}
-
-html[data-runtime="tauri"] .brand > div {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-html[data-runtime="tauri"] .eyebrow {
-  display: none;
-}
-
-html[data-runtime="tauri"] h1 {
-  margin: 0;
-  font-size: 0.96rem;
-  font-weight: 600;
 }
 
 /* --------------------------------------------------------------------------
@@ -1808,9 +1770,13 @@ html[data-runtime="tauri"] h1 {
   }
 
   .timer-layout,
-  html[data-runtime="web"] .timer-layout {
+  html[data-runtime] .timer-layout {
     grid-template-columns: 1fr;
     max-width: none;
+  }
+
+  html[data-runtime="tauri"] body {
+    padding: 0;
   }
 
   .timer-stage {
@@ -1946,7 +1912,7 @@ html[data-runtime="tauri"] h1 {
 
 @media (max-width: 520px) {
   /* Keep the phone header compact; Settings carries the repository link. */
-  html[data-runtime="web"] .github-button {
+  html[data-runtime] .github-button {
     display: none;
   }
 }
@@ -2013,50 +1979,6 @@ html[data-runtime="tauri"] h1 {
   }
 }
 
-/* Tauri keeps a fixed glass window; scroll the stacked content inside it. */
-@media (max-width: 860px) {
-  html[data-runtime="tauri"] .shell {
-    height: 100vh;
-    height: 100svh;
-    min-height: 0;
-    border: 0;
-    border-radius: 0;
-    overflow: hidden;
-  }
-
-  html[data-runtime="tauri"] .timer-layout {
-    align-content: start;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-gutter: stable;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(225, 243, 244, 0.16) transparent;
-  }
-
-  html[data-runtime="tauri"] .timer-layout::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  html[data-runtime="tauri"] .timer-layout::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  html[data-runtime="tauri"] .timer-layout::-webkit-scrollbar-thumb {
-    background: rgba(225, 243, 244, 0.16);
-    border-radius: 3px;
-  }
-
-  html[data-runtime="tauri"] .timer-stage {
-    min-height: clamp(460px, calc(100svh - 76px), 560px);
-  }
-
-  html[data-runtime="tauri"] .side-panel {
-    overflow: visible;
-    padding-bottom: max(28px, env(safe-area-inset-bottom));
-  }
-}
-
 /* Short, narrow windows: keep every timer control inside the stage. */
 @media (max-width: 860px) and (max-height: 620px) {
   .timer-stage {
@@ -2068,9 +1990,6 @@ html[data-runtime="tauri"] h1 {
     width: clamp(220px, min(320px, 72vw, calc(100svh - 306px)), 320px);
   }
 
-  html[data-runtime="tauri"] .timer-stage {
-    min-height: clamp(440px, calc(100svh - 64px), 560px);
-  }
 }
 
 /* --------------------------------------------------------------------------

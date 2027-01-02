@@ -1987,20 +1987,15 @@
   }
 
   function applyGlass() {
-    const isWeb = document.documentElement.dataset.runtime === "web";
-    let opacity = 86;
-    let blur = 18;
-    if (isWeb) {
-      opacity = boundedInteger(state.settings.glassOpacity, 0, 100, 72);
-      blur = boundedInteger(state.settings.glassBlur, 0, 30, 14);
-      if (elements.webOpacitySlider) {
-        elements.webOpacitySlider.value = opacity;
-        if (elements.webOpacityValue) elements.webOpacityValue.textContent = `${opacity}%`;
-      }
-      if (elements.webBlurSlider) {
-        elements.webBlurSlider.value = blur;
-        if (elements.webBlurValue) elements.webBlurValue.textContent = `${blur}px`;
-      }
+    const opacity = boundedInteger(state.settings.glassOpacity, 0, 100, 72);
+    const blur = boundedInteger(state.settings.glassBlur, 0, 30, 14);
+    if (elements.webOpacitySlider) {
+      elements.webOpacitySlider.value = opacity;
+      if (elements.webOpacityValue) elements.webOpacityValue.textContent = `${opacity}%`;
+    }
+    if (elements.webBlurSlider) {
+      elements.webBlurSlider.value = blur;
+      if (elements.webBlurValue) elements.webBlurValue.textContent = `${blur}px`;
     }
 
     const fogDensity = glassIsClean ? 0 : opacity / 100;
@@ -2593,7 +2588,7 @@
   function toggleCleanGlass() {
     const nextClean = !glassIsClean;
     // If fog was dragged to zero, restoring it from Clean brings back a usable default.
-    if (!nextClean && state.settings.glassOpacity <= 0 && document.documentElement.dataset.runtime === "web") {
+    if (!nextClean && state.settings.glassOpacity <= 0) {
       state.settings.glassOpacity = 72;
       saveState();
     }
@@ -2606,9 +2601,8 @@
     glassWipeQueue = [];
     // Wiping should keep the rain active; if Clean (or zero fog) is hiding it,
     // bring the rain layer back first.
-    const isWeb = document.documentElement.dataset.runtime === "web";
-    if (glassIsClean || (isWeb && state.settings.glassOpacity <= 0)) {
-      if (isWeb && state.settings.glassOpacity <= 0) {
+    if (glassIsClean || state.settings.glassOpacity <= 0) {
+      if (state.settings.glassOpacity <= 0) {
         state.settings.glassOpacity = 72;
         saveState();
       }
