@@ -376,7 +376,8 @@ h1 {
   transform: translateY(1px);
 }
 
-.glass-clean-button.is-active {
+.glass-clean-button.is-active,
+.glass-wipe-button.is-active {
   border-color: var(--accent-border);
   background: var(--accent-soft);
   color: var(--text);
@@ -1427,7 +1428,8 @@ body.has-rain-layer .mode-tabs {
 }
 
 body.glass-is-clean .glass-clean-button.is-active,
-body.has-rain-layer .glass-clean-button.is-active {
+body.has-rain-layer .glass-clean-button.is-active,
+.glass-wipe-button.is-active {
   border-color: var(--accent-border);
   background: var(--accent-soft);
   box-shadow:
@@ -1869,11 +1871,13 @@ html[data-runtime="tauri"] h1 {
     min-height: 36px;
   }
 
-  .glass-clean-button span {
+  .glass-clean-button span,
+  .glass-wipe-button span {
     display: none;
   }
 
-  .glass-clean-button {
+  .glass-clean-button,
+  .glass-wipe-button {
     width: 36px;
     min-width: 36px;
     min-height: 36px;
@@ -1973,7 +1977,8 @@ html[data-runtime="tauri"] h1 {
     min-height: 34px;
   }
 
-  .glass-clean-button {
+  .glass-clean-button,
+  .glass-wipe-button {
     width: 34px;
     min-width: 34px;
     min-height: 34px;

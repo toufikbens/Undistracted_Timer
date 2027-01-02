@@ -221,7 +221,8 @@
     rainLayer: document.getElementById("rainLayer"),
     rainCanvas: document.getElementById("rainCanvas"),
     cleanGlassButton: document.getElementById("cleanGlassButton"),
-    cleanGlassLabel: document.getElementById("cleanGlassLabel")
+    cleanGlassLabel: document.getElementById("cleanGlassLabel"),
+    wipeGlassButton: document.getElementById("wipeGlassButton")
   };
 
   initialise();
@@ -400,6 +401,9 @@
     }
     if (elements.cleanGlassButton) {
       elements.cleanGlassButton.addEventListener("click", toggleCleanGlass);
+    }
+    if (elements.wipeGlassButton) {
+      elements.wipeGlassButton.addEventListener("click", wipeRainWindow);
     }
     if (elements.webSettingsButton) {
       elements.webSettingsButton.addEventListener("click", openWebSettings);
@@ -2595,6 +2599,61 @@
     }
     glassIsClean = nextClean;
     applyGlass();
+  }
+
+  function wipeRainWindow() {
+    endGlassStroke();
+    glassWipeQueue = [];
+    // Wiping should keep the rain active; if Clean (or zero fog) is hiding it,
+    // bring the rain layer back first.
+    const isWeb = document.documentElement.dataset.runtime === "web";
+    if (glassIsClean || (isWeb && state.settings.glassOpacity <= 0)) {
+      if (isWeb && state.settings.glassOpacity <= 0) {
+        state.settings.glassOpacity = 72;
+        saveState();
+      }
+      glassIsClean = false;
+      applyGlass();
+    }
+
+    if (rainEngine && rainEngineReady && !rainFallback) {
+      const surface = rainEngine.renderer;
+      const renderer = surface && surface.renderer;
+      if (surface && renderer) {
+        const previousTarget = renderer.target;
+        const gl = renderer.gl;
+        try {
+          for (const target of [surface.raindropComposeTex, surface.dropletTexture, surface.mistTexture]) {
+            if (!target) continue;
+            renderer.setRenderTarget(target);
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+          }
+          const simulator = rainEngine.simulator;
+          if (simulator && simulator.raindrops) {
+            for (const drop of [...simulator.raindrops]) {
+              drop.destroied = true;
+            }
+          }
+        } catch (error) {
+          console.warn("Could not wipe the rain glass.", error);
+        } finally {
+          try {
+            renderer.setRenderTarget(previousTarget);
+          } catch (error) {
+            // Ignore cleanup failures; the next frame resets the render target.
+          }
+        }
+      }
+    }
+
+    if (elements.wipeGlassButton) {
+      elements.wipeGlassButton.classList.add("is-active");
+      window.setTimeout(() => elements.wipeGlassButton?.classList.remove("is-active"), 260);
+    }
+    if (rainVisible && rainEngineReady && !rainFallback && !rainShouldAnimate()) {
+      renderRainStillFrame();
+    }
   }
 
   function syncCleanGlassButton() {
