@@ -252,21 +252,28 @@
     if (isTauri) {
       document.querySelector(".traffic-lights")?.remove();
       bindTauriWindowDrag();
+      const hint = document.querySelector(".appearance-hint");
+      if (hint) {
+        hint.textContent = "Choose the view behind the rain. Drag anywhere to move the window; hold Option (⌥) and drag on the glass to wipe it. Clean hides the rain completely.";
+      }
     }
   }
 
   function bindTauriWindowDrag() {
-    const dragRegion = document.querySelector("[data-tauri-drag-region]");
-    if (!dragRegion || dragRegion.dataset.dragBound === "true") {
+    if (document.documentElement.dataset.windowDragBound === "true") {
       return;
     }
-
-    dragRegion.dataset.dragBound = "true";
-    dragRegion.addEventListener("mousedown", (event) => {
-      if (event.button !== 0 || isInteractiveDragTarget(event.target)) {
+    document.documentElement.dataset.windowDragBound = "true";
+    document.addEventListener("mousedown", (event) => {
+      if (event.button !== 0 || event.altKey || event.shiftKey) {
         return;
       }
-
+      if (isInteractiveDragTarget(event.target)) {
+        return;
+      }
+      if (isGlassUiTarget(event.target) && !event.target.closest("[data-tauri-drag-region]")) {
+        return;
+      }
       startTauriWindowDrag();
     });
   }
@@ -2418,6 +2425,12 @@
     return Boolean(target.closest("button, a, input, select, textarea, label, [role='button'], [role='tab'], .titlebar, .side-panel, .mode-tabs, .ambient-overlay, .web-appearance-overlay, .web-settings-overlay, .traffic-lights"));
   }
 
+  function shouldDragTauriWindow(event) {
+    return document.documentElement.dataset.runtime === "tauri"
+      && !(event.altKey || event.shiftKey)
+      && !isGlassUiTarget(event.target);
+  }
+
   function canStartGlassStroke(event) {
     if (!rainVisible || !rainEngineReady || rainFallback || !rainEngine) return false;
     if (reduceMotionQuery && reduceMotionQuery.matches) return false;
@@ -2531,6 +2544,7 @@
   }
 
   function startGlassStroke(event) {
+    if (!glassStroke && shouldDragTauriWindow(event)) return;
     if (glassStroke || !canStartGlassStroke(event)) return;
     const point = rainWorldPoint(event.clientX, event.clientY);
     const radius = glassBrushRadius();

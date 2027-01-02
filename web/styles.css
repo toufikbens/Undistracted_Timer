@@ -1533,6 +1533,14 @@ html[data-runtime="tauri"] .traffic-lights {
   display: none;
 }
 
+html[data-runtime="tauri"] body.has-rain-layer:not(.rain-fallback) .timer-stage {
+  cursor: grab;
+}
+
+html[data-runtime="tauri"] body.is-drawing-glass .timer-stage {
+  cursor: crosshair;
+}
+
 /* --------------------------------------------------------------------------
    Shorter desktop windows
    -------------------------------------------------------------------------- */
