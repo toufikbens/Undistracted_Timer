@@ -1510,8 +1510,8 @@
       try {
         new Notification(mode.completeTitle, {
           body: mode.completeMessage,
-          icon: "assets/app-icon.png",
-          badge: "assets/app-icon.png"
+          icon: "assets/icon-3d-512.png",
+          badge: "assets/icon-3d-512.png"
         });
       } catch (error) {
         console.warn("Could not show completion notification:", error);
